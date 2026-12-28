@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1 --strictPort",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --strictPort",
-    "test": "node smoke.mjs"
+    "test": "node tests/21_SMOKE_TESTS/smoke.mjs"
   },
   "keywords": [],
   "author": "",

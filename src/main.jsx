@@ -15,8 +15,10 @@ import {
   LockKeyhole,
   Building2,
   FileText,
+  MessageSquare,
 } from "lucide-react";
 import services from "./services.json";
+import Assistant from "./assistant.jsx";
 import "./style.css";
 const api = import.meta.env.VITE_SUPABASE_URL || "http://127.0.0.1:54321";
 const key =
@@ -24,7 +26,10 @@ const key =
   import.meta.env.VITE_LOCAL_PUBLISHABLE_KEY ||
   "missing-local-config";
 const db = createClient(api, key);
-const first = "PROP-001";
+/* Browser never holds an LLM key: the assistant proxy owns it. */
+const assistantEndpoint =
+  import.meta.env.VITE_ASSISTANT_URL || api + "/functions/v1/chat";
+const first = "Site_Information_Service";
 const read = async (query) => {
   const { data, error } = await query;
   if (error) throw error;
@@ -109,6 +114,7 @@ function Auth({ onBack }) {
 }
 function App() {
   const [user, setUser] = useState(null),
+    [session, setSession] = useState(null),
     [tab, setTab] = useState("New project"),
     [site, setSite] = useState(""),
     [building, setBuilding] = useState("Shop top housing"),
@@ -122,6 +128,7 @@ function App() {
   useEffect(() => {
     const { data } = db.auth.onAuthStateChange((_, s) => {
       setUser(s?.user || null);
+      setSession(s || null);
       if (s) setTab((t) => (t === "Account" ? "New project" : t));
       else {
         setProjects([]);
@@ -147,7 +154,7 @@ function App() {
     setProjects(rows);
   }
   useEffect(() => {
-    if (user && tab === "Projects") {
+    if (user && (tab === "Projects" || tab === "Assistant")) {
       load().catch((e) => fail(e.message));
       const timer = setInterval(
         () => load().catch((e) => fail(e.message)),
@@ -204,6 +211,34 @@ function App() {
       work(false);
     }
   }
+  async function attachFiles(pid, list) {
+    if (!user) throw new Error("Sign in before attaching files.");
+    for (const item of list) {
+      const bytes = await item.file.arrayBuffer();
+      const hash =
+        item.hash ||
+        Array.from(
+          new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+          (x) => x.toString(16).padStart(2, "0"),
+        ).join("");
+      const key = "projects/" + pid + "/inputs/" + hash;
+      const { error } = await db.storage.from("case-inputs").upload(key, item.file);
+      if (error && String(error.statusCode) !== "409") throw error;
+      /* The engine may not expose the path column yet: retry without it. */
+      try {
+        await read(
+          db.rpc("register_input", {
+            pid,
+            filename: item.name,
+            digest: hash,
+            path: item.path,
+          }),
+        );
+      } catch (e) {
+        await read(db.rpc("register_input", { pid, filename: item.name, digest: hash }));
+      }
+    }
+  }
   async function download(a) {
     try {
       const blob = await read(
@@ -242,6 +277,7 @@ function App() {
         {[
           ["New project", Plus],
           ["Projects", FolderOpen],
+          ["Assistant", MessageSquare],
         ].map(([n, Icon]) => (
           <button
             key={n}
@@ -289,6 +325,16 @@ function App() {
         </header>
         {tab === "Account" ? (
           <Auth onBack={() => go("New project")} />
+        ) : tab === "Assistant" ? (
+          <Assistant
+            user={user}
+            projects={projects}
+            activeProject={active}
+            onGo={go}
+            token={session?.access_token || ""}
+            endpoint={assistantEndpoint}
+            onUpload={attachFiles}
+          />
         ) : tab === "Projects" ? (
           <section>
             <h1>Projects</h1>

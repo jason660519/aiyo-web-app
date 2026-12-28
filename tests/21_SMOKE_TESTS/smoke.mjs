@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { extname, join } from "node:path";
 
-const ROOT = new URL(".", import.meta.url).pathname;
+const ROOT = new URL("../../", import.meta.url).pathname;
 const fail = (msg) => {
   console.error(`SMOKE FAIL: ${msg}`);
   process.exit(1);

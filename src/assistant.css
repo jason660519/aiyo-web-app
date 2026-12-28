@@ -1,0 +1,504 @@
+/* ============================================================
+   AIYO Property — Assistant workspace
+   Chat window in the MiniMax Code layout, AIYO Property palette.
+   Scoped under .aiyo so it never leaks into the app shell.
+   ============================================================ */
+
+.aiyo-view {
+  --aiyo-bg: #0c1512;
+  --aiyo-card-top: #16201c;
+  --aiyo-card-bottom: #101815;
+  --aiyo-line: rgba(255, 255, 255, 0.11);
+  --aiyo-txt: #e9f0ea;
+  --aiyo-txt-2: #a7b8ae;
+  --aiyo-dim: #74867c;
+  --aiyo-accent: #cdf382;
+  --aiyo-accent-dim: rgba(205, 243, 130, 0.14);
+}
+
+.aiyo {
+  position: relative;
+  margin: 0 auto;
+  max-width: 880px;
+  padding-top: 84px; /* room for the ridge */
+  color: var(--aiyo-txt);
+  font-size: 15px;
+}
+.aiyo *,
+.aiyo *::before,
+.aiyo *::after {
+  box-sizing: border-box;
+}
+.aiyo svg {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+/* the app shell styles every button; reset inside the workspace */
+.aiyo button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.aiyo button:not(:disabled):hover {
+  background: transparent;
+}
+
+/* ---- ridge ---- */
+.aiyo .aiyo-ridge-slot {
+  position: relative;
+  height: 84px;
+}
+.aiyo svg.aiyo-ridge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  width: 100%;
+  height: 84px;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 0;
+}
+
+/* ---- headline ---- */
+.aiyo-head {
+  text-align: center;
+  font-size: 26px;
+  font-weight: 550;
+  letter-spacing: -0.6px;
+  color: #cddbd2;
+  margin: 0 0 14px;
+  position: relative;
+  z-index: 2;
+}
+
+/* ---- card ---- */
+.aiyo-card {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(180deg, var(--aiyo-card-top), var(--aiyo-card-bottom));
+  border: 1px solid var(--aiyo-line);
+  border-radius: 28px;
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9);
+  padding: 16px 18px 14px;
+  transition: outline-color 0.18s;
+  outline: 1px dashed transparent;
+  outline-offset: -6px;
+}
+.aiyo-card.drag {
+  outline-color: rgba(205, 243, 130, 0.55);
+}
+.aiyo-field {
+  min-height: 62px;
+  display: flex;
+}
+.aiyo-field textarea {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  resize: none;
+  color: var(--aiyo-txt);
+  font: inherit;
+  line-height: 1.5;
+  outline: none;
+  padding: 2px 0 0;
+}
+.aiyo-field textarea::placeholder {
+  color: #6c7d74;
+  opacity: 1;
+}
+.aiyo-field textarea:focus-visible {
+  outline: none;
+}
+.aiyo-caret {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  width: 1.5px;
+  height: 20px;
+  background: var(--aiyo-accent);
+  animation: aiyo-blink 1.1s steps(1, end) infinite;
+  pointer-events: none;
+}
+@keyframes aiyo-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- action row ---- */
+.aiyo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.aiyo-iconbtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #a9b8af;
+  cursor: pointer;
+  justify-content: center;
+}
+.aiyo-iconbtn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+.aiyo-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.aiyo .aiyo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 6px 9px;
+  font-size: 13.5px;
+  color: #c3d0c8;
+  cursor: pointer;
+}
+.aiyo-chip:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+.aiyo-chip .dim {
+  color: var(--aiyo-dim);
+}
+.aiyo-chip svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+  opacity: 0.7;
+}
+.aiyo-send {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #3a4a42;
+  color: #e9f0ea;
+  cursor: pointer;
+  justify-content: center;
+  opacity: 0.55;
+  transition: transform 0.18s, opacity 0.18s, background 0.18s;
+}
+.aiyo-send.ready {
+  opacity: 1;
+  background: #e9f0ea;
+  color: #101815;
+}
+.aiyo-send:hover {
+  transform: scale(1.06);
+}
+.aiyo-send svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.2;
+}
+.aiyo-send.busy svg {
+  animation: aiyo-spin 1.1s linear infinite;
+}
+@keyframes aiyo-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- attachment strip ---- */
+.aiyo-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.aiyo-attachments[hidden] {
+  display: none;
+}
+.aiyo .aiyo-att {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 290px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--aiyo-line);
+  border-radius: 10px;
+  padding: 5px 7px;
+  font-size: 12.5px;
+  color: #c3d0c8;
+}
+.aiyo-att > svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0.85;
+}
+.aiyo-att .name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+.aiyo-att .meta {
+  color: var(--aiyo-dim);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.aiyo-att .thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.aiyo-att .x {
+  cursor: pointer;
+  color: #8b9a91;
+  padding: 2px;
+  border-radius: 6px;
+  justify-content: center;
+}
+.aiyo-att .x:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.aiyo-att .x svg {
+  width: 13px;
+  height: 13px;
+}
+.aiyo-att.uploading {
+  border-color: rgba(205, 243, 130, 0.4);
+}
+.aiyo-att.uploading .meta {
+  color: var(--aiyo-accent);
+}
+.aiyo-att.error {
+  border-color: rgba(200, 90, 70, 0.55);
+}
+.aiyo-att.error .meta {
+  color: #e08a76;
+}
+
+/* ---- dock ---- */
+.aiyo-dock {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+  padding: 0 4px;
+}
+.aiyo-dockgroup {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  flex-wrap: wrap;
+}
+.aiyo .aiyo-dockbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: #9aa9a0;
+  cursor: pointer;
+  padding: 4px 2px;
+  border-radius: 8px;
+}
+.aiyo-dockbtn:hover {
+  color: #fff;
+}
+.aiyo-dockbtn svg {
+  width: 16px;
+  height: 16px;
+  opacity: 0.85;
+}
+
+/* ---- popovers ---- */
+.aiyo-pop {
+  position: absolute;
+  z-index: 40;
+  background: #18241f;
+  border: 1px solid var(--aiyo-line);
+  border-radius: 14px;
+  padding: 6px;
+  min-width: 250px;
+  max-height: 314px;
+  overflow-y: auto;
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.85);
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.16s, transform 0.16s;
+}
+.aiyo-pop.open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.aiyo-pop::-webkit-scrollbar {
+  width: 6px;
+}
+.aiyo-pop::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 99px;
+}
+.aiyo-pop-title {
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--aiyo-dim);
+  padding: 6px 10px 4px;
+}
+.aiyo .aiyo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font-size: 13.5px;
+  color: #d3ddd6;
+  cursor: pointer;
+  padding: 7px 10px;
+  border-radius: 9px;
+}
+.aiyo-item:hover,
+.aiyo-item.sel {
+  background: var(--aiyo-accent-dim);
+  color: #fff;
+}
+.aiyo-item svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0.85;
+}
+.aiyo-item .row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.aiyo-item .hint {
+  display: block;
+  font-size: 11.5px;
+  color: #79887f;
+  line-height: 1.35;
+}
+.aiyo-item.sel .hint {
+  color: #a9b6ae;
+}
+.aiyo-item .key {
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #8b9a91;
+  white-space: nowrap;
+}
+.aiyo-sep {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 5px 8px;
+}
+
+/* ---- transcript ---- */
+.aiyo-thread {
+  display: none;
+  margin-top: 26px;
+}
+.aiyo-thread.on {
+  display: block;
+}
+.aiyo-msg {
+  max-width: 78%;
+  border-radius: 18px;
+  padding: 12px 16px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+  white-space: pre-wrap;
+}
+.aiyo-msg.user {
+  margin-left: auto;
+  background: #1e2a25;
+  border: 1px solid var(--aiyo-line);
+  color: #e9f0ea;
+}
+.aiyo-msg.bot {
+  background: #131c19;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: #cfd9d2;
+}
+.aiyo-msg .refs {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--aiyo-dim);
+}
+.aiyo .aiyo-reset {
+  border: 1px solid var(--aiyo-line);
+  border-radius: 99px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: #9aa9a0;
+  cursor: pointer;
+}
+.aiyo-reset:hover {
+  color: #fff;
+}
+
+/* ---- host view ---- */
+.aiyo-view {
+  background: linear-gradient(180deg, var(--aiyo-bg) 0%, var(--aiyo-bg) 88%, rgba(12, 21, 18, 0) 100%);
+  margin: 0 -5% -40px;
+  padding: 40px 5% 70px;
+  min-height: 78vh;
+}
+.aiyo-view .aiyo-hint {
+  text-align: center;
+  color: #7d8c83;
+  font-size: 13px;
+  margin: 26px 0 0;
+}
+.aiyo-view .aiyo-hint b {
+  color: #b9c6be;
+  font-weight: 550;
+}
+.aiyo-banner {
+  background: #1a2622;
+  border: 1px solid var(--aiyo-line);
+  border-radius: 12px;
+  padding: 11px 15px;
+  color: #cfd9d2;
+  font-size: 13.5px;
+  margin: 0 auto 22px;
+  max-width: 880px;
+}
+.aiyo-banner b {
+  color: var(--aiyo-accent);
+}
+.aiyo .aiyo-search {
+  width: calc(100% - 12px);
+  margin: 2px 6px 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--aiyo-line);
+  border-radius: 9px;
+  padding: 7px 10px;
+  font-size: 13px;
+  color: var(--aiyo-txt);
+  outline: none;
+}
+.aiyo-item .key svg {
+  width: 13px;
+  height: 13px;
+}
