@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -15,8 +15,10 @@ import {
   LockKeyhole,
   Building2,
   FileText,
+  MessageSquare,
 } from "lucide-react";
 import services from "./services.json";
+import Assistant from "./assistant.jsx";
 import "./style.css";
 const api = import.meta.env.VITE_SUPABASE_URL || "http://127.0.0.1:54321";
 const key =
@@ -24,7 +26,10 @@ const key =
   import.meta.env.VITE_LOCAL_PUBLISHABLE_KEY ||
   "missing-local-config";
 const db = createClient(api, key);
-const first = "PROP-001";
+/* Browser never holds an LLM key: the assistant proxy owns it. */
+const assistantEndpoint =
+  import.meta.env.VITE_ASSISTANT_URL || api + "/functions/v1/chat";
+const first = "Site_Information_Service";
 const read = async (query) => {
   const { data, error } = await query;
   if (error) throw error;
@@ -109,6 +114,7 @@ function Auth({ onBack }) {
 }
 function App() {
   const [user, setUser] = useState(null),
+    [session, setSession] = useState(null),
     [tab, setTab] = useState("New project"),
     [site, setSite] = useState(""),
     [building, setBuilding] = useState("Shop top housing"),
@@ -119,9 +125,11 @@ function App() {
     [busy, work] = useState(false),
     [active, setActive] = useState(null),
     [pending, setPending] = useState(null);
+  const loadVersion = useRef(0);
   useEffect(() => {
     const { data } = db.auth.onAuthStateChange((_, s) => {
       setUser(s?.user || null);
+      setSession(s || null);
       if (s) setTab((t) => (t === "Account" ? "New project" : t));
       else {
         setProjects([]);
@@ -136,24 +144,28 @@ function App() {
   }
   async function load() {
     if (!user) return;
+    const version = ++loadVersion.current;
     const rows = await read(
       db
         .from("projects")
         .select(
-          "*,compute_jobs(status,job_kind),artifacts(*),uploaded_assets(original_filename)",
+          "*,compute_jobs(status,job_kind),artifacts(*),uploaded_assets(asset_id,original_filename,path,sha256,delete_pending)",
         )
         .order("created_at", { ascending: false }),
     );
-    setProjects(rows);
+    if (version === loadVersion.current) setProjects(rows);
   }
   useEffect(() => {
-    if (user && tab === "Projects") {
+    if (user && (tab === "Projects" || tab === "Assistant")) {
       load().catch((e) => fail(e.message));
       const timer = setInterval(
         () => load().catch((e) => fail(e.message)),
         5000,
       );
-      return () => clearInterval(timer);
+      return () => {
+        clearInterval(timer);
+        loadVersion.current++;
+      };
     }
   }, [user, tab]);
   async function save(e) {
@@ -204,6 +216,54 @@ function App() {
       work(false);
     }
   }
+  async function attachFiles(pid, list) {
+    if (!user) throw new Error("Sign in before attaching files.");
+    for (const item of list) {
+      const bytes = await item.file.arrayBuffer();
+      const hash =
+        item.hash ||
+        Array.from(
+          new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+          (x) => x.toString(16).padStart(2, "0"),
+        ).join("");
+      const key = "projects/" + pid + "/inputs/" + hash;
+      const { error } = await db.storage.from("case-inputs").upload(key, item.file);
+      if (error && String(error.statusCode) !== "409") throw error;
+      /* The engine may not expose the path column yet: retry without it. */
+      try {
+        await read(
+          db.rpc("register_input", {
+            pid,
+            filename: item.name,
+            digest: hash,
+            path: item.path,
+          }),
+        );
+      } catch (e) {
+        await read(db.rpc("register_input", { pid, filename: item.name, digest: hash }));
+      }
+    }
+    load().catch(() => fail("Files uploaded. Could not refresh the project list."));
+  }
+  async function deleteFile(pid, file) {
+    if (!user) throw new Error("Sign in before deleting a file.");
+    const { data, error } = await db.functions.invoke("delete-input", {
+      body: { p_pid: pid, p_digest: file.sha256, p_asset_id: file.asset_id },
+    });
+    if (error || data?.deleted !== true) {
+      load().catch(() => fail("Could not refresh the project list."));
+      const status = error?.context?.status;
+      if (status === 401) throw new Error("Sign in again before deleting a file.");
+      if (status === 409) throw new Error("This file is no longer available for deletion.");
+      throw new Error("Deletion could not be confirmed. Check your connection and retry.");
+    }
+    // A poll started before the delete may still contain the old asset.
+    loadVersion.current++;
+    setProjects((rows) => rows.map((p) => p.project_id !== pid ? p : {
+      ...p, uploaded_assets: p.uploaded_assets.filter((a) => a.asset_id !== file.asset_id),
+    }));
+    load().catch(() => fail("File deleted. Could not refresh the project list."));
+  }
   async function download(a) {
     try {
       const blob = await read(
@@ -242,6 +302,7 @@ function App() {
         {[
           ["New project", Plus],
           ["Projects", FolderOpen],
+          ["Assistant", MessageSquare],
         ].map(([n, Icon]) => (
           <button
             key={n}
@@ -289,6 +350,17 @@ function App() {
         </header>
         {tab === "Account" ? (
           <Auth onBack={() => go("New project")} />
+        ) : tab === "Assistant" ? (
+          <Assistant
+            user={user}
+            projects={projects}
+            activeProject={active}
+            onGo={go}
+            token={session?.access_token || ""}
+            endpoint={assistantEndpoint}
+            onUpload={attachFiles}
+            onDelete={deleteFile}
+          />
         ) : tab === "Projects" ? (
           <section>
             <h1>Projects</h1>
@@ -320,7 +392,7 @@ function App() {
                 ))}
                 <h3>Supporting files</h3>
                 {current.uploaded_assets.map((f) => (
-                  <p key={f.original_filename}>{f.original_filename}</p>
+                  <p key={f.asset_id}>{f.path || f.original_filename}{f.delete_pending ? " · Deletion pending" : ""}</p>
                 ))}
                 {!current.uploaded_assets.length && <p>No supporting files</p>}
                 <h3>Outputs</h3>

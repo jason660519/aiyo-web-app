@@ -1,12 +1,16 @@
 {
-  "PROP-001": "Site Information",
-  "PROP-002": "Financial Feasibility",
-  "PROP-003": "2D Concept Design",
-  "PROP-004": "3D BIM Generation",
-  "PROP-005": "Manufacturing and Shop Drawings",
-  "PROP-006": "Architectural Animation",
-  "PROP-007": "Construction Parameters",
-  "PROP-008": "Development Application",
-  "PROP-009": "Planning Compliance",
-  "PROP-010": "Existing Site Modelling"
+  "Site_Information_Service": "Site Information",
+  "Existing_Site_Modelling_Service": "Existing Site Modelling",
+  "Building_Regulations_Assessment_Service": "Building Regulations Assessment",
+  "Property_Feasibility_Report_Service": "Financial Feasibility",
+  "CAD_Drawing_Service": "2D Drawings",
+  "BIM_3D_Modelling_Service": "3D BIM Model",
+  "Exterior_Concept_Visualisation_Service": "Exterior Concept Images",
+  "Interior_Concept_Visualisation_Service": "Interior Concept Images",
+  "Architectural_Animation_Service": "Architectural Animation",
+  "Structural_Analysis_Service": "Structural Analysis",
+  "Construction_Parameters_Service": "Construction Parameters",
+  "Manufacturing_Shop_Drawing_Service": "Manufacturing and Shop Drawings",
+  "Property_Development_Application_Service": "Development Application Documents",
+  "Construction_Certificate_Documents_Service": "Construction Certificate Documents"
 }
