@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -125,6 +125,7 @@ function App() {
     [busy, work] = useState(false),
     [active, setActive] = useState(null),
     [pending, setPending] = useState(null);
+  const loadVersion = useRef(0);
   useEffect(() => {
     const { data } = db.auth.onAuthStateChange((_, s) => {
       setUser(s?.user || null);
@@ -143,15 +144,16 @@ function App() {
   }
   async function load() {
     if (!user) return;
+    const version = ++loadVersion.current;
     const rows = await read(
       db
         .from("projects")
         .select(
-          "*,compute_jobs(status,job_kind),artifacts(*),uploaded_assets(original_filename)",
+          "*,compute_jobs(status,job_kind),artifacts(*),uploaded_assets(asset_id,original_filename,path,sha256,delete_pending)",
         )
         .order("created_at", { ascending: false }),
     );
-    setProjects(rows);
+    if (version === loadVersion.current) setProjects(rows);
   }
   useEffect(() => {
     if (user && (tab === "Projects" || tab === "Assistant")) {
@@ -160,7 +162,10 @@ function App() {
         () => load().catch((e) => fail(e.message)),
         5000,
       );
-      return () => clearInterval(timer);
+      return () => {
+        clearInterval(timer);
+        loadVersion.current++;
+      };
     }
   }, [user, tab]);
   async function save(e) {
@@ -238,6 +243,26 @@ function App() {
         await read(db.rpc("register_input", { pid, filename: item.name, digest: hash }));
       }
     }
+    load().catch(() => fail("Files uploaded. Could not refresh the project list."));
+  }
+  async function deleteFile(pid, file) {
+    if (!user) throw new Error("Sign in before deleting a file.");
+    const { data, error } = await db.functions.invoke("delete-input", {
+      body: { p_pid: pid, p_digest: file.sha256, p_asset_id: file.asset_id },
+    });
+    if (error || data?.deleted !== true) {
+      load().catch(() => fail("Could not refresh the project list."));
+      const status = error?.context?.status;
+      if (status === 401) throw new Error("Sign in again before deleting a file.");
+      if (status === 409) throw new Error("This file is no longer available for deletion.");
+      throw new Error("Deletion could not be confirmed. Check your connection and retry.");
+    }
+    // A poll started before the delete may still contain the old asset.
+    loadVersion.current++;
+    setProjects((rows) => rows.map((p) => p.project_id !== pid ? p : {
+      ...p, uploaded_assets: p.uploaded_assets.filter((a) => a.asset_id !== file.asset_id),
+    }));
+    load().catch(() => fail("File deleted. Could not refresh the project list."));
   }
   async function download(a) {
     try {
@@ -334,6 +359,7 @@ function App() {
             token={session?.access_token || ""}
             endpoint={assistantEndpoint}
             onUpload={attachFiles}
+            onDelete={deleteFile}
           />
         ) : tab === "Projects" ? (
           <section>
@@ -366,7 +392,7 @@ function App() {
                 ))}
                 <h3>Supporting files</h3>
                 {current.uploaded_assets.map((f) => (
-                  <p key={f.original_filename}>{f.original_filename}</p>
+                  <p key={f.asset_id}>{f.path || f.original_filename}{f.delete_pending ? " · Deletion pending" : ""}</p>
                 ))}
                 {!current.uploaded_assets.length && <p>No supporting files</p>}
                 <h3>Outputs</h3>

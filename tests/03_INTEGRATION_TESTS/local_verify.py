@@ -6,15 +6,19 @@ is the bug report. Stdlib only. Reads secrets only to use them; prints none.
 
   python3 tests/03_INTEGRATION_TESTS/local_verify.py          cheap checks (no LLM spend)
   python3 tests/03_INTEGRATION_TESTS/local_verify.py --live   plus real cloud + ollama chats
+  python3 tests/03_INTEGRATION_TESTS/local_verify.py --ui     keep synthetic files for browser checks
 """
+import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
 import urllib.request
 import urllib.error
+import uuid
 
 WEBAPP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ENGINE = os.path.join(os.path.dirname(WEBAPP), "aiyo-engine")
@@ -45,7 +49,7 @@ def run(argv, cwd=None, timeout=120, stdin=None):
 
 
 def http(method, url, body=None, headers=None, timeout=20):
-    data = json.dumps(body).encode() if body is not None else None
+    data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
     req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as res:
@@ -74,12 +78,12 @@ def load_project_env():
 
 
 def find_supabase():
-    out, err = run(["supabase", "--version"], timeout=30)
+    out, err = run(["supabase", "--version"], cwd=ENGINE, timeout=30)
     if out is not None:
         return ["supabase"], out.splitlines()[0][:60]
     if shutil.which("npx") is None:
         return None, f"supabase broken ({err.splitlines()[0][:100]}) and npx missing"
-    out, err = run(["npx", "--yes", "supabase@3.8.0", "--version"], timeout=180)
+    out, err = run(["npx", "--yes", "supabase@3.8.0", "--version"], cwd=ENGINE, timeout=180)
     if out is not None:
         return ["npx", "--yes", "supabase@3.8.0"], "npx fallback: " + out.splitlines()[0][:60]
     return None, f"supabase broken and npx fallback failed ({err.splitlines()[0][:100]})"
@@ -100,18 +104,20 @@ def db_container():
     if out is None:
         return None
     for name in out.splitlines():
-        if name.startswith("supabase_db_"):
+        if name == "supabase_db_" + os.path.basename(ENGINE):
             return name.strip()
     return None
 
 
-def psql(container, sql=None, path=None):
+def psql(container, sql=None, paths=None):
     argv = ["docker", "exec", "-i", container, "psql", "-U", "postgres",
            "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-tAX"]
-    if path:
-        with open(path, "rb") as f:
-            blob = f.read()
-        return run(argv + ["-f", "-"], timeout=120, stdin=blob)
+    if paths:
+        blob = b""
+        for path in paths:
+            with open(path, "rb") as f:
+                blob += f.read() + b"\n"
+        return run(argv + ["-1", "-f", "-"], timeout=120, stdin=blob)
     return run(argv + ["-c", sql], timeout=60)
 
 
@@ -181,29 +187,30 @@ def write_function_env(status, secrets, ollama_model="llama3.1"):
     return target, missing
 
 
-STAGED = os.path.join(ENGINE, "supabase", "functions", "chat")
+STAGED = []
 
 
 def stage_function():
-    """Serve runs in the engine project (the stack's owner), so the chat
-    function is staged there for the run and removed afterwards."""
-    src = os.path.join(WEBAPP, "supabase", "functions", "chat")
-    if os.path.exists(STAGED):
-        shutil.rmtree(STAGED)
-    shutil.copytree(src, STAGED)
+    """Only stage in unoccupied paths in the project that owns the local stack."""
+    for name in ("chat", "delete-input"):
+        target = os.path.join(ENGINE, "supabase", "functions", name)
+        if os.path.lexists(target):
+            raise FileExistsError("Function staging target already exists")
+        shutil.copytree(os.path.join(WEBAPP, "supabase", "functions", name), target)
+        STAGED.append(target)
 
 
 def unstage_function():
-    if os.path.exists(STAGED):
-        shutil.rmtree(STAGED)
+    while STAGED:
+        shutil.rmtree(STAGED.pop())
 
 
 def start_serve(sb, env_path):
     """Build argv from the CLI's own help (flag sets differ by version)."""
     stage_function()
-    out, _ = run(sb + ["functions", "serve", "--help"], timeout=120)
+    out, _ = run(sb + ["functions", "serve", "--help"], cwd=ENGINE, timeout=120)
     help_text = out or ""
-    argv = sb + ["functions", "serve", "chat", "--env-file", env_path,
+    argv = sb + ["functions", "serve", "--env-file", env_path,
                 "--workdir", ENGINE]
     port = None
     if "--port" in help_text:
@@ -242,18 +249,31 @@ def main(live):
     log("db container found", container is not None, container or "")
     if container is None:
         return 1
-    for label, path in (
+    for label, paths in (
+        ("engine plain service names migration",
+         [os.path.join(ENGINE, "supabase", "migrations", "20261229000000_plain_service_names.sql")]),
         ("engine input-path migration",
-         os.path.join(ENGINE, "supabase", "migrations", "20261229000100_assistant_input_path.sql")),
-        ("assistant migration",
-         os.path.join(WEBAPP, "supabase", "migrations", "202612290001_assistant.sql")),
+         [os.path.join(ENGINE, "supabase", "migrations", "20261229000100_assistant_input_path.sql")]),
+        ("assistant and delete migrations",
+         [os.path.join(WEBAPP, "supabase", "migrations", name)
+          for name in ("202612290001_assistant.sql", "202612290002_delete_input.sql")]),
     ):
-        if not os.path.exists(path):
-            log(label, False, "file missing: " + path)
-            continue
-        out, err = psql(container, path=path)
+        if not all(os.path.exists(path) for path in paths):
+            log(label, False, "migration missing")
+            return 1
+        out, err = psql(container, paths=paths)
         log(label + " applied", out is not None, "" if out else err[-300:])
+        if out is None:
+            return 1
     checks = {
+        "create_study uses plain service names": (
+            "SELECT COUNT(*) FROM pg_proc WHERE proname='create_study'"
+            " AND pg_get_functiondef(oid) LIKE '%Site_Information_Service%'"
+            " AND pg_get_functiondef(oid) NOT LIKE '%PROP-00%'", "1"),
+        "submit_intake uses plain service names": (
+            "SELECT COUNT(*) FROM pg_proc WHERE proname='submit_intake'"
+            " AND pg_get_functiondef(oid) LIKE '%Site_Information_Service%'"
+            " AND pg_get_functiondef(oid) NOT LIKE '%PROP-00%'", "1"),
         "uploaded_assets.path column": (
             "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public'"
             " AND table_name='uploaded_assets' AND column_name='path'", "1"),
@@ -275,7 +295,12 @@ def main(live):
     log("function env file", not missing, ("missing " + ",".join(missing)) if missing else env_path)
     if missing:
         return 1
-    serve, argv, port = start_serve(sb, env_path)
+    try:
+        serve, argv, port = start_serve(sb, env_path)
+    except OSError:
+        unstage_function()
+        log("stage functions", False, "check for existing engine functions or a missing CLI")
+        return 1
     print("serve argv:", " ".join(argv), flush=True)
     candidates = [f"http://127.0.0.1:{port}/functions/v1/chat"] if port else []
     candidates.append("http://127.0.0.1:54321/functions/v1/chat")
@@ -300,12 +325,6 @@ def main(live):
                 serve.wait(timeout=20)
             except subprocess.TimeoutExpired:
                 serve.kill()
-            blob = (serve.stdout.read(6000) if serve.stdout else b"").decode("utf-8", "replace")
-            lines = blob.splitlines()
-            print("--- serve log head ---")
-            print("\n".join(lines[:25]))
-            print("--- serve log tail ---")
-            print("\n".join(lines[-25:]))
             return 1
         try:
             listed = json.loads(ready)
@@ -316,6 +335,7 @@ def main(live):
             f"got {ids}")
         code, _ = http("POST", base, body={"message": "hi"}, timeout=10)
         log("POST without token is 401", code == 401, f"got {code}")
+        verify_delete(api, status, base.rsplit("/", 1)[0] + "/delete-input")
         if live:
             live_chat(api, status.get("SERVICE_ROLE_KEY", ""), base, container, ollama_model)
     finally:
@@ -327,6 +347,178 @@ def main(live):
         unstage_function()
     print("RESULT:", "FAIL — " + ",".join(FAILED) if FAILED else "ALL PASS", flush=True)
     return 1 if FAILED else 0
+
+
+class CheckFailed(Exception):
+    pass
+
+
+def verify_delete(api, status, endpoint):
+    """Use isolated local fixtures even when the engine's intake catalog changes."""
+    if api.rstrip("/") not in ("http://127.0.0.1:54321", "http://localhost:54321"):
+        log("local-only delete tests", False)
+        return
+    api = api.rstrip("/")
+    rest = api + "/rest/v1/"
+    auth = api + "/auth/v1/"
+    bucket = api + "/storage/v1/object/case-inputs"
+    key = status["SERVICE_ROLE_KEY"]
+    admin = {"apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json"}
+    users, projects, paths = [], [], set()
+
+    def request(label, method, url, headers, body=None, expect=(200, 201, 204)):
+        code, raw = http(method, url, body, headers)
+        if code not in expect:
+            log(label, False, f"HTTP {code}")
+            raise CheckFailed
+        return json.loads(raw) if raw else None
+
+    def account():
+        credentials = {"email": f"files-{uuid.uuid4().hex[:12]}@example.com",
+                       "password": "verify-pass-123"}
+        row = request("create file tester", "POST", auth + "admin/users", admin,
+                      {**credentials, "email_confirm": True})
+        users.append(row["id"])
+        login = request("sign in file tester", "POST", auth + "token?grant_type=password",
+                        admin, credentials)
+        return {"apikey": status["ANON_KEY"], "Content-Type": "application/json",
+                "Authorization": "Bearer " + login["access_token"]}, credentials["email"]
+
+    def project(name):
+        pid = str(uuid.uuid4())
+        request("create synthetic project", "POST", rest + "projects", admin,
+                {"project_id": pid, "project_code": pid, "owner_id": users[0],
+                 "address": name, "jurisdiction": "unverified", "purpose": "Synthetic study",
+                 "intake_payload": {"services": ["Site_Information_Service"]}})
+        projects.append(pid)
+        return pid
+
+    def assets(pid, digest):
+        return request("inspect file record", "GET",
+                       rest + f"uploaded_assets?project_id=eq.{pid}&sha256=eq.{digest}", admin)
+
+    def path_for(pid, digest):
+        return f"projects/{pid}/inputs/{digest}"
+
+    def upload(pid, folder):
+        content = f"%PDF-1.4\n% synthetic {folder}\n%%EOF\n".encode()
+        digest = hashlib.sha256(content).hexdigest()
+        path = path_for(pid, digest)
+        paths.add(path)
+        request("upload synthetic file", "POST", bucket + "/" + path,
+                {**owner, "Content-Type": "application/pdf"}, content)
+        request("register synthetic file", "POST", rest + "rpc/register_input", owner,
+                {"pid": pid, "filename": "plan.pdf", "digest": digest, "path": folder + "/plan.pdf"})
+        rows = assets(pid, digest)
+        if len(rows) != 1:
+            log("registered asset count", False)
+            raise CheckFailed
+        return {"p_pid": pid, "p_digest": digest, "p_asset_id": rows[0]["asset_id"]}
+
+    def stored(file):
+        pid, digest = file["p_pid"], file["p_digest"]
+        code, _ = http("GET", bucket + "/" + path_for(pid, digest), headers=admin)
+        return bool(assets(pid, digest)), code
+
+    def remove(file, who, expected=200):
+        result = request("delete endpoint", "POST", endpoint, who, file, (expected,))
+        return result.get("deleted") is True
+
+    try:
+        owner, email = account()
+        other, _ = account()
+        draft = project("Draft · Sample Street")
+        locked = project("Submitted · Sample Street")
+        first = upload(draft, "Survey")
+        second = upload(draft, "Drawings")
+        submitted = upload(locked, "Survey")
+        submit = {"intake_payload": {"services": ["Site_Information_Service"], "submitted": True}}
+        request("prepare submitted fixture", "PATCH", rest + "projects?project_id=eq." + locked, admin, submit)
+        log("synthetic case files uploaded", all(stored(f) == (True, 200) for f in (first, second, submitted)))
+        code, _ = http("POST", endpoint, first, {"Content-Type": "application/json"})
+        log("delete requires login", code == 401, f"HTTP {code}")
+        log("invalid digest rejected", not remove({**first, "p_digest": "../file"}, owner, 400))
+        log("other account denied", not remove(first, other, 409) and stored(first) == (True, 200))
+        log("submitted project locked", not remove(submitted, owner, 409) and stored(submitted) == (True, 200))
+        log("draft file deleted", remove(first, owner))
+        row, code = stored(first)
+        log("record and object gone", not row and code in (400, 404), f"object HTTP {code}")
+        log("other path with same filename unchanged", stored(second) == (True, 200))
+        log("repeat delete refused", not remove(first, owner, 409))
+        replacement = upload(draft, "Survey")
+        log("re-upload and stale dialog protection",
+            not remove(first, owner, 409) and stored(replacement) == (True, 200))
+
+        target = path_for(draft, second["p_digest"])
+        request("unreserved Storage delete", "DELETE", bucket, owner, {"prefixes": [target]}, (200, 400, 403, 404))
+        log("direct Storage deletion denied", stored(second) == (True, 200))
+        reserved = request("reserve delete", "POST", rest + "rpc/prepare_input_delete", owner, second)
+        args = {"p_pid": draft, "p_digest": second["p_digest"]}
+        early = request("early finalize", "POST", rest + "rpc/delete_input", owner, args)
+        log("RPC waits for Storage", reserved is True and early is False and stored(second) == (True, 200))
+        code, raw = http("PATCH", rest + "projects?project_id=eq." + draft, submit, admin)
+        log("submission blocked during delete",
+            code == 400 and b"Finish deleting case files" in raw, f"HTTP {code}")
+        request("simulate interrupted delete", "DELETE", bucket, owner, {"prefixes": [target]})
+        row, code = stored(second)
+        log("interruption leaves retryable record", row and code in (400, 404))
+        code, _ = http("POST", bucket + "/" + target, b"%PDF-1.4\n% synthetic Drawings\n%%EOF\n",
+                       {**owner, "Content-Type": "application/pdf"})
+        log("re-upload blocked until retry", code in (400, 403), f"HTTP {code}")
+        log("retry completes deletion", remove(second, owner) and not stored(second)[0])
+        if "--ui" not in sys.argv[1:]:
+            code, _ = http("PATCH", rest + "projects?project_id=eq." + draft, submit, admin)
+            log("submission unlocked after retry", code == 204, f"HTTP {code}")
+            log("newly submitted file locked", not remove(replacement, owner, 409)
+                and stored(replacement) == (True, 200))
+        if "--ui" in sys.argv[1:] and not FAILED:
+            upload(draft, "Drawings")
+            with subprocess.Popen(["npm", "run", "dev", "--", "--port", "5197"], cwd=WEBAPP,
+                                  env={**os.environ, "VITE_LOCAL_PUBLISHABLE_KEY": status["ANON_KEY"],
+                                       "VITE_SUPABASE_URL": ""},
+                                  start_new_session=True, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL) as vite:
+                try:
+                    for _ in range(30):
+                        time.sleep(0.25)
+                        if vite.poll() is not None:
+                            break
+                        if http("GET", "http://127.0.0.1:5197/", timeout=2)[0] == 200:
+                            log("Vite started", True, "http://127.0.0.1:5197/ — " + email)
+                            input("Use synthetic files only. Press Enter to remove test projects and files. ")
+                            break
+                    else:
+                        log("Vite started", False)
+                    if vite.poll() is not None:
+                        log("Vite running", False)
+                finally:
+                    if vite.poll() is None:
+                        os.killpg(vite.pid, signal.SIGTERM)
+    except CheckFailed:
+        pass
+    finally:
+        clean = True
+        if "--ui" in sys.argv[1:]:
+            for pid in projects:
+                code, raw = http("POST", api + "/storage/v1/object/list/case-inputs",
+                                 {"prefix": f"projects/{pid}/inputs/", "limit": 1000}, admin)
+                clean &= code == 200
+                if code == 200:
+                    for item in json.loads(raw):
+                        name = item["name"]
+                        if len(name) == 64 and all(c in "0123456789abcdef" for c in name):
+                            paths.add(path_for(pid, name))
+        if paths:
+            code, _ = http("DELETE", bucket, {"prefixes": sorted(paths)}, admin)
+            clean &= code == 200
+        for pid in projects:
+            code, _ = http("DELETE", rest + "projects?project_id=eq." + pid + "&owner_id=eq." + users[0],
+                           headers=admin)
+            clean &= code == 204
+        for uid in users:
+            code, _ = http("DELETE", auth + "admin/users/" + uid, headers=admin)
+            clean &= code == 200
+        log("synthetic file fixtures cleaned up", clean)
 
 
 def live_chat(api, service_key, base, container, ollama_model):
@@ -369,5 +561,9 @@ def live_chat(api, service_key, base, container, ollama_model):
 
 
 if __name__ == "__main__":
-    sys.exit(main("--live" in sys.argv[1:]))
+    try:
+        sys.exit(main("--live" in sys.argv[1:]))
+    except (Exception, KeyboardInterrupt) as error:
+        log("local verification", False, type(error).__name__)
+        sys.exit(1)
 

@@ -18,6 +18,8 @@ import {
   Cloud,
   Cpu,
   Check,
+  Trash2,
+  RotateCw,
 } from "lucide-react";
 import services from "./services.json";
 import "./assistant.css";
@@ -126,12 +128,121 @@ function Ridge() {
   );
 }
 
+function CaseFiles({ project, onSelect, onDelete, disabled }) {
+  const dialog = useRef(null);
+  const [target, setTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const assets = project?.uploaded_assets || [];
+  const locked = Object.hasOwn(project?.intake_payload || {}, "submitted");
+  const available = target && !locked && assets.some((a) => a.asset_id === target.asset_id);
+
+  useEffect(() => {
+    if (target) dialog.current?.showModal();
+  }, [target]);
+
+  function confirm(file) {
+    setFeedback("");
+    setError("");
+    setTarget(file);
+  }
+
+  async function remove() {
+    if (deleting || disabled || !available) return;
+    setDeleting(true);
+    setError("");
+    try {
+      await onDelete(project.project_id, target);
+      setFeedback("Deleted " + (target.path || target.original_filename));
+      dialog.current?.close();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  if (!project) return (
+    <button className="aiyo-item" onClick={onSelect}>
+      <FolderOpen />
+      <span>Select a project to view its files</span>
+    </button>
+  );
+
+  return (
+    <div className="aiyo-case">
+      <div className="aiyo-case-header">
+        <strong>{project.address}</strong>
+        <span>{locked ? "Submitted · Read only" : "Draft"}</span>
+      </div>
+      <div role="status" className="aiyo-case-feedback">{feedback}</div>
+      {!assets.length && <div className="aiyo-case-empty">{locked ? "No files." : "No files yet. Drop files on the card to attach."}</div>}
+      {assets.map((file) => {
+        const name = file.path || file.original_filename;
+        const action = file.delete_pending ? "Retry deleting " : "Delete ";
+        return (
+          <div className="aiyo-case-row" key={file.asset_id}>
+            <FileText aria-hidden="true" />
+            <div className="aiyo-case-name">
+              <span>{file.original_filename}</span>
+              {name !== file.original_filename && <span>{name}</span>}
+              {file.delete_pending && <span className="aiyo-pending">Deletion pending · Retry to finish</span>}
+            </div>
+            {!locked && (
+              <button
+                type="button"
+                className="aiyo-trash"
+                aria-label={action + name}
+                title={action + name}
+                disabled={disabled || deleting}
+                onClick={() => confirm(file)}
+              >
+                {file.delete_pending ? <RotateCw /> : <Trash2 />}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <dialog
+        ref={dialog}
+        className="aiyo-delete-dialog"
+        aria-labelledby="delete-title"
+        aria-describedby="delete-file delete-warning"
+        onCancel={(e) => { if (deleting) e.preventDefault(); }}
+        onClose={() => setTarget(null)}
+      >
+        <h2 id="delete-title">{target?.delete_pending ? "Finish deleting this file?" : "Delete file?"}</h2>
+        <div id="delete-file">
+          <strong>{target?.path || target?.original_filename}</strong>
+          <span>{project.address}</span>
+        </div>
+        <p id="delete-warning">This permanently deletes the file from this project. You can’t undo this action.</p>
+        {error && <div role="alert">{error}</div>}
+        <div className="aiyo-dialog-actions">
+          <button type="button" disabled={deleting} onClick={() => dialog.current.close()}>Cancel</button>
+          <button
+            type="button"
+            disabled={deleting || disabled || !available}
+            onClick={remove}
+            className="aiyo-confirm-delete"
+          >
+            {deleting && <Loader aria-hidden="true" />}
+            {deleting ? "Deleting…" : error || target?.delete_pending ? "Retry" : "Delete"}
+          </button>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
 export default function Assistant({
   user,
   projects = [],
   activeProject,
   onGo,
   onUpload,
+  onDelete,
   token,
   endpoint,
 }) {
@@ -139,7 +250,7 @@ export default function Assistant({
   const [menu, setMenu] = useState(null);
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(0);
-  const [files, setFiles] = useState([]);
+  const [attachments, setAttachments] = useState([]);
   const [uploadState, setUploadState] = useState("");
   const [messages, setMessages] = useState([]);
   const [threadId, setThreadId] = useState(null);
@@ -157,6 +268,15 @@ export default function Assistant({
   const fileInput = useRef(null);
   const folderInput = useRef(null);
   const project = projects.find((p) => p.project_id === projectId);
+  const files = attachments.filter((file) => !file.pid || file.pid === projectId);
+  const folders = new Map();
+  for (const file of files) {
+    if (!file.folder) continue;
+    const group = folders.get(file.folder) || { name: file.folder, count: 0, size: 0 };
+    group.size += file.size;
+    group.count++;
+    folders.set(file.folder, group);
+  }
 
   useEffect(() => {
     setProjectId(activeProject || "");
@@ -185,7 +305,7 @@ export default function Assistant({
   }, []);
 
   /* ---------------- attachments ---------------- */
-  async function ingest(list, folderName) {
+  async function ingest(list) {
     const picked = [];
     const rejected = [];
     for (const f of list) {
@@ -202,7 +322,9 @@ export default function Assistant({
         file: f,
         name: f.name,
         path,
-        folder: folderName || path.split("/")[0] || null,
+        id: crypto.randomUUID(),
+        pid: projectId,
+        folder: path.includes("/") ? path.split("/")[0] : null,
         size: f.size,
         type: f.type,
         hash: await digest(f),
@@ -218,23 +340,15 @@ export default function Assistant({
       );
     else setNotice("");
     if (!picked.length) return;
-    setFiles((prev) => [...prev, ...picked]);
-    const root = folderName || picked[0].folder;
-    if (root) {
-      const total = picked.reduce((s, a) => s + a.size, 0);
-      setFiles((prev) => [
-        ...prev.slice(0, -picked.length),
-        ...picked,
-        { name: root, path: root + "/", size: total, type: "folder", count: picked.length },
-      ]);
-    }
+    setAttachments((prev) => [...prev, ...picked]);
     if (projectId && onUpload) await flushPending(projectId, picked);
     else setUploadState("pending");
   }
 
   async function flushPending(pid, list) {
-    const todo = (list || []).filter((f) => f.file);
+    const todo = list.filter((f) => !f.pid || f.pid === pid);
     if (!todo.length || !onUpload) return;
+    setAttachments((prev) => prev.map((f) => todo.includes(f) ? { ...f, pid } : f));
     setUploadState("uploading");
     try {
       await onUpload(pid, todo);
@@ -249,8 +363,7 @@ export default function Assistant({
     const list = Array.from(e.target.files || []);
     e.target.value = "";
     if (!list.length) return;
-    const root = list[0].webkitRelativePath ? list[0].webkitRelativePath.split("/")[0] : "";
-    ingest(list, root || null);
+    ingest(list);
   }
 
   /* ---------------- menus ---------------- */
@@ -260,9 +373,7 @@ export default function Assistant({
   function mentionItems(q) {
     const list = [
       ...projects.map((p) => ({ kind: "project", name: p.address, hint: "project" })),
-      ...files
-        .filter((f) => f.type !== "folder")
-        .map((f) => ({ kind: "file", name: f.path, hint: "file" })),
+      ...files.map((f) => ({ kind: "file", name: f.path, hint: "file" })),
     ];
     return list.filter((m) => !q || m.name.toLowerCase().includes(q));
   }
@@ -311,7 +422,7 @@ export default function Assistant({
     if (!body && !files.length) return;
     setMessages((m) => [
       ...m,
-      { role: "user", text: body, refs: files.filter((f) => f.type !== "folder").map((f) => f.path) },
+      { role: "user", text: body, refs: files.map((f) => f.path) },
     ]);
     setText("");
     setBusy(true);
@@ -331,9 +442,7 @@ export default function Assistant({
           model,
           profile,
           project_id: projectId || null,
-          attachments: files
-            .filter((f) => f.type !== "folder")
-            .map((f) => ({ name: f.name, path: f.path, size: f.size, type: f.type, digest: f.hash })),
+          attachments: files.map((f) => ({ name: f.name, path: f.path, size: f.size, type: f.type, digest: f.hash })),
         }),
       });
       if (!res.ok || !res.body) throw new Error("Assistant proxy returned " + res.status);
@@ -390,8 +499,10 @@ export default function Assistant({
     }
   }
 
-  const fileChips = files.filter((f) => f.type !== "folder");
-  const folderChips = files.filter((f) => f.type === "folder");
+  async function deleteFile(pid, file) {
+    await onDelete(pid, file);
+    setAttachments((prev) => prev.filter((f) => f.pid !== pid || f.hash !== file.sha256));
+  }
 
   return (
     <div className="aiyo-view">
@@ -410,30 +521,32 @@ export default function Assistant({
         <div className="aiyo-card" onDragOver={(e) => e.preventDefault()} onDrop={async (e) => {
           e.preventDefault();
           const list = await readDrop(e.dataTransfer);
-          const root = list.length ? (list[0].relPath || list[0].webkitRelativePath || "").split("/")[0] : "";
-          ingest(list, root || null);
+          ingest(list);
         }}>
           <span className="aiyo-caret" />
-          {fileChips.length + folderChips.length > 0 && (
+          {files.length > 0 && (
             <div className="aiyo-attachments">
-              {folderChips.map((f) => (
-                <div className="aiyo-att" key={"f" + f.path}>
+              {Array.from(folders.values()).map((f) => (
+                <div className="aiyo-att" key={"folder:" + f.name}>
                   <FolderUp />
                   <span className="name">{f.name}</span>
                   <span className="meta">
-                    {f.count} files · {human(f.size)}
+                    {f.count} {f.count === 1 ? "file" : "files"} · {human(f.size)}
                   </span>
-                  <button className="x" onClick={() => setFiles((p) => p.filter((x) => x !== f))}>
+                  <button className="x" aria-label={"Hide folder summary for " + f.name}
+                    onClick={() => setAttachments((prev) => prev.map((item) =>
+                      files.includes(item) && item.folder === f.name ? { ...item, folder: null } : item))}>
                     <X />
                   </button>
                 </div>
               ))}
-              {fileChips.map((f) => (
-                <div className="aiyo-att" key={f.path} title={f.path}>
+              {files.map((f) => (
+                <div className="aiyo-att" key={f.id} title={f.path}>
                   <FileText />
                   <span className="name">{f.name}</span>
                   <span className="meta">{human(f.size)}</span>
-                  <button className="x" onClick={() => setFiles((p) => p.filter((x) => x !== f))}>
+                  <button className="x" aria-label={"Detach " + f.path + " from message"}
+                    onClick={() => setAttachments((prev) => prev.filter((item) => item.id !== f.id))}>
                     <X />
                   </button>
                 </div>
@@ -506,7 +619,7 @@ export default function Assistant({
           </div>
 
           {menu && (
-            <div className="aiyo-pop open" ref={popRef} style={{ bottom: 74, left: 18 }}>
+            <div className={"aiyo-pop open" + (menu === "files" ? " aiyo-case-pop" : "")} ref={popRef} style={{ bottom: 74, left: 18 }}>
               {menu === "plus" && (
                 <>
                   <div className="aiyo-pop-title">Attach</div>
@@ -593,31 +706,13 @@ export default function Assistant({
               {menu === "files" && (
                 <>
                   <div className="aiyo-pop-title">Case files</div>
-                  {!project && (
-                    <button className="aiyo-item" onClick={() => setMenu("project")}>
-                      <span className="row">
-                        <span>No project selected</span>
-                        <span className="hint">Select a project first</span>
-                      </span>
-                    </button>
-                  )}
-                  {(project?.uploaded_assets || []).map((f) => (
-                    <div className="aiyo-item" key={f.original_filename}>
-                      <FileText />
-                      <span className="row">
-                        <span>{f.original_filename}</span>
-                        <span className="hint">stored with the project</span>
-                      </span>
-                    </div>
-                  ))}
-                  {project && !(project.uploaded_assets || []).length && (
-                    <div className="aiyo-item">
-                      <span className="row">
-                        <span>No files yet</span>
-                        <span className="hint">Drop files on the card to attach</span>
-                      </span>
-                    </div>
-                  )}
+                  <CaseFiles
+                    key={projectId}
+                    project={project}
+                    onSelect={() => setMenu("project")}
+                    onDelete={deleteFile}
+                    disabled={busy || uploadState === "uploading"}
+                  />
                 </>
               )}
               {menu === "profile" && (
@@ -732,7 +827,7 @@ export default function Assistant({
         onChange={(e) => {
           const list = Array.from(e.target.files || []);
           e.target.value = "";
-          ingest(list, null);
+          ingest(list);
         }}
       />
       <input

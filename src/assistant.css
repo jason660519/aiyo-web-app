@@ -81,7 +81,7 @@
 /* ---- card ---- */
 .aiyo-card {
   position: relative;
-  z-index: 1;
+  z-index: 3;
   background: linear-gradient(180deg, var(--aiyo-card-top), var(--aiyo-card-bottom));
   border: 1px solid var(--aiyo-line);
   border-radius: 28px;
@@ -501,4 +501,132 @@
 .aiyo-item .key svg {
   width: 13px;
   height: 13px;
+}
+
+/* ---- case files ---- */
+.aiyo .aiyo-case-pop {
+  width: min(410px, calc(100% - 36px));
+  min-width: 0;
+}
+.aiyo-case-pop .aiyo-pop-title {
+  color: var(--aiyo-txt-2);
+}
+.aiyo-case {
+  padding: 0 10px 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.aiyo-case-header,
+.aiyo-case-row,
+.aiyo-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.aiyo-case-header {
+  justify-content: space-between;
+  padding: 0 0 10px;
+}
+.aiyo-case-header span {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--aiyo-txt-2);
+}
+.aiyo-case-row,
+.aiyo-case-empty,
+.aiyo-case-feedback:not(:empty) {
+  padding: 10px 0;
+  border-top: 1px solid var(--aiyo-line);
+}
+.aiyo-case-row > svg,
+.aiyo-case-empty,
+.aiyo-case-name span + span {
+  color: var(--aiyo-txt-2);
+}
+.aiyo-case-name {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.aiyo-case-name span + span,
+.aiyo-case-feedback {
+  font-size: 12.5px;
+}
+.aiyo-case-feedback {
+  color: var(--aiyo-accent);
+}
+.aiyo-case-row .aiyo-pending,
+.aiyo .aiyo-trash,
+.aiyo-delete-dialog [role="alert"] {
+  color: #ffb3a4;
+}
+.aiyo .aiyo-trash {
+  margin-left: auto;
+  justify-content: center;
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+.aiyo .aiyo-trash svg {
+  width: 17px;
+}
+.aiyo .aiyo-trash:not(:disabled):hover {
+  background: #482f2c;
+}
+.aiyo .aiyo-trash:disabled,
+.aiyo-delete-dialog button:disabled {
+  opacity: 0.55;
+}
+.aiyo-delete-dialog {
+  width: min(408px, calc(100% - 32px));
+  padding: 24px;
+  background: #18241f;
+  color: var(--aiyo-txt);
+  border: 1px solid var(--aiyo-line);
+  border-radius: 18px;
+  box-shadow: 0 20px 64px #0006;
+  overflow-wrap: anywhere;
+}
+.aiyo-delete-dialog::backdrop {
+  background: rgba(3, 10, 7, 0.68);
+}
+.aiyo-delete-dialog h2 {
+  margin: 0 0 16px;
+}
+.aiyo-delete-dialog #delete-file {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--aiyo-card-bottom);
+  border-radius: 10px;
+}
+.aiyo-delete-dialog span,
+.aiyo-delete-dialog p {
+  color: var(--aiyo-txt-2);
+}
+.aiyo-delete-dialog p {
+  margin: 14px 0;
+}
+.aiyo-dialog-actions {
+  justify-content: flex-end;
+  margin-top: 22px;
+}
+.aiyo .aiyo-dialog-actions button {
+  gap: 8px;
+  padding: 9px 17px;
+  border-radius: 10px;
+  font-weight: 550;
+}
+.aiyo .aiyo-dialog-actions button:not(:disabled):hover {
+  background: var(--aiyo-line);
+}
+.aiyo .aiyo-dialog-actions .aiyo-confirm-delete {
+  background: #ffad9d;
+  color: #37150f;
+}
+.aiyo .aiyo-dialog-actions .aiyo-confirm-delete:not(:disabled):hover {
+  background: #ffc1b5;
+}
+.aiyo-confirm-delete svg {
+  animation: aiyo-spin 1s linear infinite;
 }
