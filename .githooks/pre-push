@@ -8,5 +8,5 @@ npm test
 
 # Opt-in integration test when local Supabase pilot stack is running
 if [[ "${RUN_LOCAL_VERIFY:-0}" == "1" ]]; then
-  uv run --no-project python tests/03_INTEGRATION_TESTS/local_verify.py
+  npm run test:integration
 fi

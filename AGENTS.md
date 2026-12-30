@@ -11,4 +11,5 @@ git config core.hooksPath .githooks
 ```
 
 - **Always run before push**: `npm test` (production build + `tests/21_SMOKE_TESTS/smoke.mjs`).
-- **When local Supabase pilot stack is running**: `RUN_LOCAL_VERIFY=1` runs `uv run --no-project python tests/03_INTEGRATION_TESTS/local_verify.py` (or run it directly).
+- **When local Supabase pilot stack is running**: `RUN_LOCAL_VERIFY=1` runs the pre-push hook's integration step, `npm run test:integration` (`tests/03_INTEGRATION_TESTS/local_verify.py`).
+- **Category status**: `tests/TEST_REGISTRY.md` records applicability, runner, last result and exclusion reason for all 42 categories. An empty category is not a pass; update the registry when adding or removing tests.
