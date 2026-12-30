@@ -17,4 +17,7 @@ Quick map for this repo:
 
 Run the local stack check with:
 
-  python3 tests/03_INTEGRATION_TESTS/local_verify.py [--live]
+  npm run test:integration -- --live
+
+Track applicability, runner, last result and exclusion reason for every category in
+`tests/TEST_REGISTRY.md`.
