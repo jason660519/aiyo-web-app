@@ -1,8 +1,7 @@
 # aiyo-web-app
 
 React web client for AIYO Property, ported 1:1 from `aiyo-desktop-app`
-(sign in, projects, site intake, service requests). Read AGENTS.md and
-CONTRIBUTING.md before making changes.
+(sign in, projects, site intake, service requests). Read AGENTS.md before making changes.
 
 ## Backend
 

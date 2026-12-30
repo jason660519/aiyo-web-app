@@ -1,3 +1,14 @@
 # aiyo-web-app
 
-Apply company-governance/decisions/CURRENT.md and applicable product rules from aiyo-governance/decisions/CURRENT.md. Work within this repository. Preserve user changes. Use English files and npm. Verify changes with the smallest relevant suite plus release gates. Never publish private data. Report checks and pending approvals. Require explicit permission for Git writes and external publication.
+Apply workspace root [AGENTS.md](../AGENTS.md) (`GOV-001`–`GOV-004` and AIYO product decisions) and the single naming standard [company-folder-and-files-naming-standards.md](../company-governance/standards/company-folder-and-files-naming-standards.md). Follow [git-workflow-standard.md](../company-governance/standards/git-workflow-standard.md): use scoped feature branches, Conventional Commits, and reviewed PRs. Work within this repository. Preserve user changes. Use English files and npm. Verify changes with the smallest relevant suite plus release gates. Never publish private data. Do not change protected test category identifiers. Report checks and pending approvals. Require explicit permission for Git writes and external publication.
+
+## Local Testing (`tests/` & `.githooks/pre-push`)
+
+Keep all tests inside the 42 protected categories under `tests/` (`GOV-003`). Enable the local hook once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+- **Always run before push**: `npm test` (production build + `tests/21_SMOKE_TESTS/smoke.mjs`).
+- **When local Supabase pilot stack is running**: `RUN_LOCAL_VERIFY=1` runs `uv run --no-project python tests/03_INTEGRATION_TESTS/local_verify.py` (or run it directly).
