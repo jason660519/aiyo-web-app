@@ -16,7 +16,7 @@
 |---|---|---|---|
 | 01 | UNIT_TESTS | 純函式單元測試 | 保留 |
 | 02 | COMPONENT_TESTS | React 元件測試 | 保留 |
-| 03 | INTEGRATION_TESTS | 代理、RPC、Storage 流程 | `local_verify.py`（自癒＋驗收） |
+| 03 | INTEGRATION_TESTS | 代理、RPC、Storage 流程 | `local_verify.py`（驗收，不改 schema） |
 | 04 | FUNCTIONAL_TESTS | 功能路徑測試 | 保留 |
 | 05 | CONTRACT_TESTS | API／RPC 契約測試 | 保留 |
 | 06 | ACCEPTANCE_TESTS | 驗收測試 | 保留 |
@@ -81,7 +81,7 @@ Release gates（全綠才准合併，順序照跑）：`vite build` 過；`npm t
 
 ## 5. 維護機制
 
-測試是交付物的一部分：改行為的 PR 必含測試異動，測試檔和 code 同審。`local_verify.py` 是自癒型驗收：它先補 migration 再驗，保證任一乾淨 checkout 跑它都收斂到現行規格。Migration 只放在 `aiyo-database`（預設讀同層的 `../aiyo-database`，可用 `AIYO_DATABASE_DIR` 指定），本 repo 不放；那邊新增本 app 依賴的 migration 時，這裡同步加對應的 `db:` 檢查。`CATEGORY` 標記和 `TEST_CATEGORIES.json` 與治理鏡像差異時，以治理為準提同步，不私自改名。
+測試是交付物的一部分：改行為的 PR 必含測試異動，測試檔和 code 同審。`local_verify.py` 只驗收，不套用 migration：本機資料庫落後時會停下，並提示到 `aiyo-database` 執行 `supabase migration up`。Migration 只放在 `aiyo-database`（預設讀同層的 `../aiyo-database`，可用 `AIYO_DATABASE_DIR` 指定），本 repo 不放；那邊新增本 app 依賴的 migration 時，這裡同步加對應的 `db:` 檢查。`CATEGORY` 標記和 `TEST_CATEGORIES.json` 與治理鏡像差異時，以治理為準提同步，不私自改名。
 
 證據留存在 `dev-logs/`（工作日誌＋交接），問題回報貼測試輸出全文。含客戶資料的證據只放私有儲存，不進 repo。ROADMAP 每個里程碑的「測試執行」欄指名類別編號，里程碑驗收逐類勾選，勾不滿不結 milestone。
 

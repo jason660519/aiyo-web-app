@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { REQUIRED, groups, jobName, offers, price, profileText, toggle, workspaceServices } from "../../src/services.js";
+import { REQUIRED, groups, jobName, offers, price, profileText, toggle } from "../../src/services.js";
 
 const offer = (code) => offers.find((o) => o.service_code === code);
 
@@ -25,25 +25,27 @@ test("the required offer stays and an offer without a workspace service cannot b
   assert.deepEqual(toggle([REQUIRED], offer("SVC-DES-02")), [REQUIRED]);
 });
 
-test("offers that share a workspace service replace each other", () => {
-  const one = toggle([REQUIRED], offer("SVC-DES-08"));
-  const two = toggle(one, offer("SVC-DES-09"));
-  assert.deepEqual(two, [REQUIRED, "SVC-DES-09"]);
-  assert.deepEqual(toggle(two, offer("SVC-DES-09")), [REQUIRED]);
+test("offers that share a workspace service can be chosen together", () => {
+  const both = ["SVC-DES-08", "SVC-DES-09"].map(offer).reduce(toggle, [REQUIRED]);
+  assert.deepEqual(both, [REQUIRED, "SVC-DES-08", "SVC-DES-09"]);
+  assert.deepEqual(toggle(both, offer("SVC-DES-08")), [REQUIRED, "SVC-DES-09"]);
 });
 
-test("a full selection never repeats an ID", () => {
-  const ids = workspaceServices(offers.reduce(toggle, [REQUIRED]));
-  assert.equal(ids.length, 14);
-  assert.equal(new Set(ids).size, 14);
-  assert.equal(ids[0], "Site_Information_Service");
+test("every orderable offer can be chosen once", () => {
+  const all = offers.reduce(toggle, [REQUIRED]);
+  assert.equal(all.length, 16);
+  assert.equal(new Set(all).size, 16);
 });
 
 test("the assistant gets the service ID with the name", () => {
   assert.equal(profileText("Orthomosaic & Textured Mesh"), "Orthomosaic & Textured Mesh (Existing_Site_Modelling_Service)");
 });
 
-test("a shared service shows both names", () => {
-  assert.equal(jobName("Exterior_Concept_Visualisation_Service"), "5-View Architectural Exterior Design or Exterior Images");
+test("a job names the chosen offers, or both when the study does not say", () => {
+  const id = "Exterior_Concept_Visualisation_Service";
+  const [views, images] = ["5-View Architectural Exterior Design", "Exterior Images"];
+  assert.equal(jobName(id, [{ service_code: "SVC-DES-09" }]), images);
+  assert.equal(jobName(id, [{ service_code: "SVC-DES-08" }, { service_code: "SVC-DES-09" }]), `${views} and ${images}`);
+  assert.equal(jobName(id), `${views} or ${images}`);
   assert.equal(jobName("Unknown_Service"), "Unknown_Service");
 });

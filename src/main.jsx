@@ -17,7 +17,7 @@ import {
   FileText,
   MessageSquare,
 } from "lucide-react";
-import { REQUIRED, groups, jobName, price, toggle, workspaceServices } from "./services.js";
+import { REQUIRED, groups, jobName, price, toggle } from "./services.js";
 import Assistant from "./assistant.jsx";
 import "./style.css";
 const api = import.meta.env.VITE_SUPABASE_URL || "http://127.0.0.1:54321";
@@ -181,7 +181,8 @@ function App() {
         db.rpc("create_study", {
           site,
           building,
-          services: workspaceServices(selected),
+          services: null,
+          offers: selected,
           request_id: id,
         }),
       );
@@ -382,7 +383,7 @@ function App() {
                 </p>
                 {current.compute_jobs.map((j) => (
                   <div className="row" key={j.job_kind}>
-                    {jobName(j.job_kind)}
+                    {jobName(j.job_kind, current.intake_payload.offers)}
                     <b>
                       {!current.intake_payload.submitted
                         ? "Draft"
