@@ -1,7 +1,7 @@
 # AIYO Property Web App — 產品需求文件（PRD）
 
-- 版本：1.1.0
-- 日期：2026-12-29
+- 版本：1.2.0
+- 日期：2027-01-01
 - 狀態：Accepted（單一真相來源）
 - 適用範圍：`aiyo-web-app`（React + Vite 單頁應用＋ Supabase Edge Functions）
 - 關聯文件：[TESTING.md](./TESTING.md)（TTD 42 測試規範）、[ROADMAP.md](./ROADMAP.md)（開發時程）
@@ -14,7 +14,7 @@ AIYO Property Web App 是地產概念研究（concept studies）的本地試點�
 
 目標使用者是內部試點操作員。他們懂基本地產流程，需要在一個畫面完成建案、傳檔、送件、追狀態、收成果，不想切換工具。
 
-範圍內：帳號登入、四個 tab（New project、Projects、Assistant、Account）、14 項服務選單、檔案上傳與刪除、Assistant 對話（含 tool 調用）、成果下載。範圍外：正式部署、多語 UI、行動版原生殼、金流、原生 function calling（排隊中，見 ROADMAP M3）。
+範圍內：帳號登入、四個 tab（New project、Projects、Assistant、Account）、26 項服務選單、檔案上傳與刪除、Assistant 對話（含 tool 調用）、成果下載。範圍外：正式部署、多語 UI、行動版原生殼、金流、原生 function calling（排隊中，見 ROADMAP M3）。
 
 ## 2. 全域規格
 
@@ -52,9 +52,9 @@ Account 不是 sidebar tab，只能從 footer 的 Sign in 或被守衛導過來�
 
 ### 3.2 New project（建案送件）
 
-這是預設首頁。頂部 hero 寫 `01 / PROJECT INTAKE`、標題 `Start a site study`、試點提醒，右側 Tower 插圖。表單依序是：地址輸入（必填、MapPin 圖示、placeholder 給格式範例）、建築類型下拉（Shop top housing、Residential apartments、Boarding house、Childcare centre、Undecided）、檔案拖放區、上傳清單、Services 區（已選數量、試點說明、14 格開關）、送出列（Private workspace 標籤、主按鈕）。
+這是預設首頁。頂部 hero 寫 `01 / PROJECT INTAKE`、標題 `Start a site study`、試點提醒，右側 Tower 插圖。表單依序是：地址輸入（必填、MapPin 圖示、placeholder 給格式範例）、建築類型下拉（Shop top housing、Residential apartments、Boarding house、Childcare centre、Undecided）、檔案拖放區、上傳清單、Services 區（已選數量、試點說明、26 項開關，依四個階段分組並顯示含 GST 價格）、送出列（Private workspace 標籤、主按鈕）。
 
-服務開關第一格（Site Information）永遠鎖定並標 Required，其餘 13 格自由切換並即時更新已選數。檔案區只接受 JPG／PNG／PDF 且單檔 ≤6MB，違規整批清空並報錯，不接受半批。
+服務開關第一格（Site Information）永遠鎖定並標 Required，有 `workspace_service` 的項目可自由切換並即時更新已選數；沒有的顯示 `Not available to order yet` 且不能選。共用同一個 `workspace_service` 的項目（SVC-DES-08／09、SVC-AER-01／02）選一項會取代另一項，因為案件目前只存 `workspace_service`。檔案區只接受 JPG／PNG／PDF 且單檔 ≤6MB，違規整批清空並報錯，不接受半批。
 
 送出流程固定五步：未登入先去 Account；呼叫 `create_study`（地址、建築、服務、`request_id`）；逐檔算 SHA-256 傳 Storage（409 視為已存在）；逐檔 `register_input`（pid、檔名、digest，不帶 path）；`submit_intake` 送件。成功後進 Projects 並打開剛建的案子，表單清空。失敗保留 `pending` id，主按鈕變 `Retry submission`，同一個 `request_id` 重送不會建出重複案子；`Edit as new study` 可放棄重試並提示先去 Projects 確認。
 
@@ -80,7 +80,7 @@ Assistant 是單欄工作台，從上到下：標題、Ridge 插圖、提醒條�
 
 Composer 卡片內含附件條（資料夾摘要：名稱、件數、大小，可按 × 展開為單檔；單檔顯示名稱和大小，× 只 detach 不刪伺服器檔；上傳狀態顯示 Uploading／Uploaded／Upload failed）、輸入框（placeholder `Use / to use Skill`，Enter 送出、Shift+Enter 換行，/ 開啟指令選單、@ 開啟提及選單，上下鍵選、Esc 關）、動作列（+ 按鈕、model chip、profile chip、send 鈕；有字或有附件時 send 亮起，busy 時 disabled）。
 
-彈出選單共八種：history（New chat 加最近 20 串）、plus（Attach files、Upload local folder、Attach images or video、Voice input、Select workspace；語音試點只顯示未串接提示）、slash（/intake、/files、/services、/status、/help）、mention（專案地址＋附件路徑，選了只貼進輸入框）、model（可搜尋，ollama 顯示 Cpu 圖示其餘 Cloud，顯示中英文標籤）、files（Case files）、profile（14 服務，顯示名稱加 id）、project（案件地址加用途，空時提示先建案）。點選單外或按鈕以外區域關閉。
+彈出選單共八種：history（New chat 加最近 20 串）、plus（Attach files、Upload local folder、Attach images or video、Voice input、Select workspace；語音試點只顯示未串接提示）、slash（/intake、/files、/services、/status、/help）、mention（專案地址＋附件路徑，選了只貼進輸入框）、model（可搜尋，ollama 顯示 Cpu 圖示其餘 Cloud，顯示中英文標籤）、files（Case files）、profile（26 服務，顯示名稱加含稅價，尚不能訂購的不能選）、project（案件地址加用途，空時提示先建案）。點選單外或按鈕以外區域關閉。
 
 Case files 顯示專案地址和狀態（Draft／Submitted · Read only），每列是檔名、相對路徑、刪除中標籤。Draft 才有垃圾桶（刪除中顯示重試圖示），已送件唯讀無按鈕。點垃圾桶開確認框：顯示路徑和地址、警告不可復原、Cancel／Delete（失敗或 pending 顯示 Retry），刪除中 loading 並鎖 Esc。成功顯示 `Deleted {path}` 並同步清掉 composer 裡同專案同 hash 的附件。
 
@@ -120,7 +120,7 @@ Shared: user/session · projects cache · active id · 5s poll (Projects/Assista
 
 ### 4.3 服務目錄
 
-14 項服務 id 與顯示名的唯一對照表是 `src/services.json`，必須和 `aiyo-governance/registries/services.json` 位元一致（驗收腳本比對）。第一項 `Site_Information_Service` 是每案必填，`submit_intake` 和 UI 兩端都強制。
+服務名稱與價格的唯一來源是 `aiyo-database` 的 `service_catalog`。`src/services.json` 由該 repo 的 `scripts/export_price_list.py --with-service-ids` 產生，不手改；`local_verify.py` 比對兩者。26 項中 16 項可訂購，對應 14 個 `workspace_service` id。`SVC-DES-01`（`Site_Information_Service`）是每案必填，`submit_intake` 和 UI 兩端都強制。
 
 ## 5. 後端契約
 

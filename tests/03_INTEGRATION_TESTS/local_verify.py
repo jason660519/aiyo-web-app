@@ -298,6 +298,8 @@ def main(live):
         out, err = psql(container, sql=sql)
         log("db: " + label, out == want, f"got {out!r}" if out != want else "")
 
+    verify_services(container)
+
     ollama_model, ollama_tags = pick_ollama_model()
     print("ollama tags:", ollama_tags or "daemon unreachable", flush=True)
     env_path, missing = write_function_env(status, load_project_env(), ollama_model or "llama3.1", live)
@@ -357,6 +359,39 @@ def main(live):
         unstage_function()
     print("RESULT:", "FAIL — " + ",".join(FAILED) if FAILED else "ALL PASS", flush=True)
     return 1 if FAILED else 0
+
+
+# As in aiyo-database/scripts/export_price_list.py --with-service-ids.
+SERVICE_FIELDS = ("service_code", "stage", "name_en", "description_en", "currency", "tax_rate", "price_inc_tax",
+                  "is_starting_price", "billing_unit", "addon_fees_json", "usage_limits_json",
+                  "deliverable_formats", "workspace_service")
+
+
+def verify_services(container):
+    """src/services.json holds what service_catalog lets a visitor read. Changes nothing: always rolls back."""
+    with open(os.path.join(WEBAPP, "src", "services.json"), encoding="utf-8") as f:
+        ours = json.load(f)
+    exists, _ = psql(container, sql="SELECT to_regclass('public.service_catalog') IS NOT NULL")
+    script = ["BEGIN;"]
+    try:
+        # The seed updates existing rows, so an old local database is compared with the current prices too.
+        paths = [os.path.join(DATABASE, "supabase", "seeds", "countries", ours["country"].lower(), "service_catalog.sql")]
+        if exists == "f":
+            paths.insert(0, os.path.join(MIGRATIONS, "20270101000000_service_catalog.sql"))
+        for path in paths:
+            with open(path, encoding="utf-8") as f:
+                script.append(f.read())
+    except OSError as error:
+        log("services.json matches service_catalog", False, type(error).__name__)
+        return
+    script.append("SET LOCAL ROLE anon; SELECT row_to_json(p) FROM (SELECT " + ",".join(SERVICE_FIELDS)
+                  + " FROM public.service_catalog WHERE country_code='" + ours["country"]
+                  + "' ORDER BY sort_order) p; ROLLBACK;")
+    out, err = run(["docker", "exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres",
+                    "-v", "ON_ERROR_STOP=1", "-qtAX", "-f", "-"], stdin="\n".join(script).encode())
+    rows = [json.loads(line) for line in (out or "").splitlines() if line.startswith("{")]
+    log("services.json matches service_catalog", rows == ours["services"],
+        err[-300:] if out is None else f"{len(rows)} in the database, {len(ours['services'])} here")
 
 
 class CheckFailed(Exception):

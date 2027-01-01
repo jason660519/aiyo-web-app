@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1 --strictPort",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --strictPort",
-    "test": "node tests/21_SMOKE_TESTS/smoke.mjs",
+    "test": "node --test tests/01_UNIT_TESTS/services.test.mjs && node tests/21_SMOKE_TESTS/smoke.mjs",
     "test:integration": "uv run --no-project python tests/03_INTEGRATION_TESTS/local_verify.py"
   },
   "keywords": [],

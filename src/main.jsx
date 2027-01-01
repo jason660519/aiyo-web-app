@@ -17,7 +17,7 @@ import {
   FileText,
   MessageSquare,
 } from "lucide-react";
-import services from "./services.json";
+import { REQUIRED, groups, jobName, price, toggle, workspaceServices } from "./services.js";
 import Assistant from "./assistant.jsx";
 import "./style.css";
 const api = import.meta.env.VITE_SUPABASE_URL || "http://127.0.0.1:54321";
@@ -29,6 +29,7 @@ const db = createClient(api, key);
 /* Browser never holds an LLM key: the assistant proxy owns it. */
 const assistantEndpoint =
   import.meta.env.VITE_ASSISTANT_URL || api + "/functions/v1/chat";
+/* The only service the pilot processes. */
 const first = "Site_Information_Service";
 const read = async (query) => {
   const { data, error } = await query;
@@ -119,7 +120,7 @@ function App() {
     [site, setSite] = useState(""),
     [building, setBuilding] = useState("Shop top housing"),
     [files, setFiles] = useState([]),
-    [selected, pick] = useState([first]),
+    [selected, pick] = useState([REQUIRED]),
     [projects, setProjects] = useState([]),
     [error, fail] = useState(""),
     [busy, work] = useState(false),
@@ -180,7 +181,7 @@ function App() {
         db.rpc("create_study", {
           site,
           building,
-          services: selected,
+          services: workspaceServices(selected),
           request_id: id,
         }),
       );
@@ -209,7 +210,7 @@ function App() {
       setPending(null);
       setSite("");
       setFiles([]);
-      pick([first]);
+      pick([REQUIRED]);
     } catch (e) {
       fail(e.message);
     } finally {
@@ -381,7 +382,7 @@ function App() {
                 </p>
                 {current.compute_jobs.map((j) => (
                   <div className="row" key={j.job_kind}>
-                    {services[j.job_kind]}
+                    {jobName(j.job_kind)}
                     <b>
                       {!current.intake_payload.submitted
                         ? "Draft"
@@ -506,29 +507,37 @@ function App() {
                 </h2>
                 <p>
                   The pilot generates a site intake summary. Other requests are
-                  recorded for review.
+                  recorded for review. Prices are in Australian dollars and
+                  include GST. No payment is taken here.
                 </p>
-                <div className="grid">
-                  {Object.entries(services).map(([id, n]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={selected.includes(id)}
-                      disabled={id === first}
-                      onClick={() =>
-                        pick(
-                          selected.includes(id)
-                            ? selected.filter((x) => x !== id)
-                            : [...selected, id],
-                        )
-                      }
-                    >
-                      <span>{selected.includes(id) ? <Check /> : null}</span>
-                      {n}
-                      {id === first && <small>Required</small>}
-                    </button>
-                  ))}
-                </div>
+                {groups.map((group) => (
+                  <div className="offers" role="group" aria-label={group.title} key={group.title}>
+                    <h3>{group.title}</h3>
+                    <div className="grid">
+                      {group.offers.map((o) => {
+                        const on = selected.includes(o.service_code);
+                        return (
+                          <button
+                            key={o.service_code}
+                            type="button"
+                            title={o.description_en}
+                            aria-pressed={on}
+                            disabled={o.service_code === REQUIRED || !o.workspace_service}
+                            onClick={() => pick(toggle(selected, o))}
+                          >
+                            <span>{on ? <Check /> : null}</span>
+                            <div>
+                              {o.name_en}
+                              <small>{price(o)}</small>
+                              {!o.workspace_service && <small>Not available to order yet</small>}
+                            </div>
+                            {o.service_code === REQUIRED && <small>Required</small>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </fieldset>
               <div className="submit">
                 <span>

@@ -22,7 +22,7 @@ import {
   RotateCw,
   History,
 } from "lucide-react";
-import services from "./services.json";
+import { offers, price, profileText } from "./services.js";
 import "./assistant.css";
 
 /* Pilot limits from README: JPG, PNG or PDF, 6 MB per file. */
@@ -265,7 +265,7 @@ export default function Assistant({
   const [model, setModel] = useState("gpt-4o-mini");
   const [modelQuery, setModelQuery] = useState("");
   const [busy, setBusy] = useState(false);
-  const [profile, setProfile] = useState(services[Object.keys(services)[0]]);
+  const [profile, setProfile] = useState(offers[0].name_en);
   const [projectId, setProjectId] = useState(activeProject || "");
   const [notice, setNotice] = useState("");
   const taRef = useRef(null);
@@ -511,7 +511,7 @@ export default function Assistant({
           message: body,
           thread_id: threadId,
           model,
-          profile,
+          profile: profileText(profile),
           project_id: projectId || null,
           attachments: files.map((f) => ({ name: f.name, path: f.path, size: f.size, type: f.type, digest: f.hash })),
         }),
@@ -822,19 +822,20 @@ export default function Assistant({
               {menu === "profile" && (
                 <>
                   <div className="aiyo-pop-title">Service profile</div>
-                  {Object.entries(services).map(([id, name]) => (
+                  {offers.map((o) => (
                     <button
-                      className={"aiyo-item" + (name === profile ? " sel" : "")}
-                      key={id}
+                      className={"aiyo-item" + (o.name_en === profile ? " sel" : "")}
+                      key={o.service_code}
+                      disabled={!o.workspace_service}
                       onClick={() => {
-                        setProfile(name);
+                        setProfile(o.name_en);
                         setMenu(null);
                       }}
                     >
                       <MessageSquare />
                       <span className="row">
-                        <span>{name}</span>
-                        <span className="hint">{id}</span>
+                        <span>{o.name_en}</span>
+                        <span className="hint">{o.workspace_service ? price(o) + " incl. GST" : "Not available to order yet"}</span>
                       </span>
                     </button>
                   ))}
