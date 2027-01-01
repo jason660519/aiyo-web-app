@@ -4,8 +4,10 @@ import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+/* fileURLToPath, not .pathname: the workspace folder name has a space. */
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const fail = (msg) => {
   console.error(`SMOKE FAIL: ${msg}`);
   process.exit(1);

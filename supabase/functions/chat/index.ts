@@ -364,7 +364,11 @@ Deno.serve(async (req) => {
   }
 
   let threadId = payload.thread_id || null;
-  if (!threadId) {
+  if (threadId) {
+    /* The admin client below skips row level security, so check the owner here. */
+    const { data: own } = await userClient.from("threads").select("id").eq("id", threadId).maybeSingle();
+    if (!own) return new Response("thread not found", { status: 404, headers });
+  } else {
     const { data: thread, error } = await admin
       .from("threads")
       .insert({
@@ -388,7 +392,7 @@ Deno.serve(async (req) => {
     .from("messages")
     .select("role,content")
     .eq("thread_id", threadId)
-    .order("created_at", { ascending: true })
+    .order("created_at", { ascending: false })
     .limit(20);
 
   const context = [
@@ -405,7 +409,8 @@ Deno.serve(async (req) => {
     .filter(Boolean)
     .join("\n\n");
 
-  const history: Turn[] = (recent || []).map((m) => ({ role: m.role, content: m.content }));
+  /* Newest 20, oldest first. */
+  const history: Turn[] = (recent || []).reverse().map((m) => ({ role: m.role, content: m.content }));
   const turns: Turn[] = [
     ...history,
     { role: "user", content: context ? (payload.message || "") + "\n\n" + context : payload.message || "" },
@@ -443,6 +448,8 @@ Deno.serve(async (req) => {
           const result = await toolHandlers[call.tool](userClient, call.args || {});
           if (call.tool === "create_study") {
             const a = call.args || {};
+            const { project_id } = result as { project_id: string };
+            await admin.from("threads").update({ project_id }).eq("id", threadId);
             await remember("address", a.site);
             await remember("building", a.building);
             for (const s of a.services || []) await remember("service", s);
@@ -463,7 +470,7 @@ Deno.serve(async (req) => {
         await admin.from("messages").insert({ thread_id: threadId, role: "assistant", content: answer });
         send({ done: true, thread_id: threadId });
       } catch (e) {
-        send({ error: e.message });
+        send({ error: e.message, thread_id: threadId });
       } finally {
         controller.close();
       }

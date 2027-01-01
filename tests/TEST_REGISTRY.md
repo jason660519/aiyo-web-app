@@ -2,12 +2,12 @@
 
 All tests live under `tests/` in the 42 protected categories (`tests/TEST_CATEGORIES.json`). This registry records applicability, runner, last result and the reason for exclusions, as required by `GOV-003`. Empty categories are never passes.
 
-Last updated: 2026-12-31
+Last updated: 2027-01-01
 
 ## Summary
 
 - Implemented and runnable in this pass: `21_SMOKE_TESTS` (`npm test`, PASS).
-- Implemented, requires local Supabase pilot stack: `03_INTEGRATION_TESTS` (`npm run test:integration`, not run in this pass).
+- Implemented, requires local Supabase pilot stack: `03_INTEGRATION_TESTS` (`npm run test:integration`, PASS).
 - Applicable but not yet implemented: `01`, `02`, `07`, `08`, `14`, `15`, `17`, `22`.
 - Excluded with reason: all remaining categories (see table).
 
@@ -17,7 +17,7 @@ Last updated: 2026-12-31
 |---|---|---|---|---|
 | `01_UNIT_TESTS` | Planned | — | Not a pass | No unit test file yet; src modules not isolated for unit tests. |
 | `02_COMPONENT_TESTS` | Planned | — | Not a pass | React components not yet tested; no DOM test harness installed. |
-| `03_INTEGRATION_TESTS` | Applicable (implemented) | npm run test:integration | Not run in this pass | tests/03_INTEGRATION_TESTS/local_verify.py requires the local Supabase pilot stack. |
+| `03_INTEGRATION_TESTS` | Applicable (implemented) | npm run test:integration | PASS (2027-01-01) | tests/03_INTEGRATION_TESTS/local_verify.py requires the local Supabase pilot stack and an `aiyo-database` checkout. |
 | `04_FUNCTIONAL_TESTS` | N/A (excluded) | — | Excluded | No browser E2E framework; smoke only proves build and page load. |
 | `05_CONTRACT_TESTS` | N/A (excluded) | — | Excluded | No external API contract; Supabase RPC checks live in 03 local_verify.py. |
 | `06_ACCEPTANCE_TESTS` | N/A (excluded) | — | Excluded | No approved user-acceptance criteria for the pilot. |
@@ -35,7 +35,7 @@ Last updated: 2026-12-31
 | `18_MUTATION_TESTS` | N/A (excluded) | — | Excluded | No mutation testing tool. |
 | `19_FUZZ_TESTS` | N/A (excluded) | — | Excluded | No fuzz targets or tooling. |
 | `20_PROPERTY_BASED_TESTS` | N/A (excluded) | — | Excluded | No property-based test tooling. |
-| `21_SMOKE_TESTS` | Applicable (implemented) | npm test | PASS (2026-12-31) | tests/21_SMOKE_TESTS/smoke.mjs: vite build + served page/asset load; SMOKE PASS. |
+| `21_SMOKE_TESTS` | Applicable (implemented) | npm test | PASS (2027-01-01) | tests/21_SMOKE_TESTS/smoke.mjs: vite build + served page/asset load; SMOKE PASS. |
 | `22_CONFIG_TESTS` | Planned | — | Not a pass | Env wiring (.env.local, VITE_* URLs) is not automated. |
 | `23_TAP_COMPARE` | N/A (excluded) | — | Excluded | No traffic replay or capture. |
 | `24_SHADOWING` | N/A (excluded) | — | Excluded | No production traffic shadow. |

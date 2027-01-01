@@ -21,7 +21,10 @@ import urllib.error
 import uuid
 
 WEBAPP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ENGINE = os.path.join(os.path.dirname(WEBAPP), "aiyo-engine")
+# aiyo-database holds the migrations and the config of the local stack.
+DATABASE = os.environ.get("AIYO_DATABASE_DIR") or os.path.join(os.path.dirname(WEBAPP), "aiyo-database")
+MIGRATIONS = os.path.join(DATABASE, "supabase", "migrations")
+DB_CONTAINER = "supabase_db_aiyo-engine"  # project_id in aiyo-database/supabase/config.jsonc
 PROJECT_ENV = os.path.join(os.path.dirname(WEBAPP), "env")
 SERVE_PORT = 54329  # Kong owns 54321; the served function gets its own port
 FAILED = []
@@ -78,19 +81,19 @@ def load_project_env():
 
 
 def find_supabase():
-    out, err = run(["supabase", "--version"], cwd=ENGINE, timeout=30)
+    out, err = run(["supabase", "--version"], cwd=DATABASE, timeout=30)
     if out is not None:
         return ["supabase"], out.splitlines()[0][:60]
     if shutil.which("npx") is None:
         return None, f"supabase broken ({err.splitlines()[0][:100]}) and npx missing"
-    out, err = run(["npx", "--yes", "supabase@3.8.0", "--version"], cwd=ENGINE, timeout=180)
+    out, err = run(["npx", "--yes", "supabase@3.8.0", "--version"], cwd=DATABASE, timeout=180)
     if out is not None:
         return ["npx", "--yes", "supabase@3.8.0"], "npx fallback: " + out.splitlines()[0][:60]
     return None, f"supabase broken and npx fallback failed ({err.splitlines()[0][:100]})"
 
 
 def stack_status(sb):
-    out, _ = run(sb + ["status", "-o", "json"], cwd=ENGINE, timeout=60)
+    out, _ = run(sb + ["status", "-o", "json"], cwd=DATABASE, timeout=60)
     if out is None:
         return None
     try:
@@ -104,7 +107,7 @@ def db_container():
     if out is None:
         return None
     for name in out.splitlines():
-        if name == "supabase_db_" + os.path.basename(ENGINE):
+        if name == DB_CONTAINER:
             return name.strip()
     return None
 
@@ -166,7 +169,7 @@ def chat_once(base, token, message, model, timeout):
     return text, done, tid, ""
 
 
-def write_function_env(status, secrets, ollama_model="llama3.1"):
+def write_function_env(status, secrets, ollama_model="llama3.1", live=False):
     """Secrets for `functions serve`. Inside its container, the host Mac is
     host.docker.internal, so loopback URLs are rewritten for that hop."""
     api = status.get("API_URL", "http://127.0.0.1:54321")
@@ -182,7 +185,9 @@ def write_function_env(status, secrets, ollama_model="llama3.1"):
     target = os.path.join(WEBAPP, "supabase", ".env.local")
     with open(target, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
-    missing = [k for k in ("SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "LLM_OPENAI_API_KEY")
+    # Only --live calls a cloud model, so only --live needs its key.
+    needed = ("SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY") + (("LLM_OPENAI_API_KEY",) if live else ())
+    missing = [k for k in needed
                if not dict(l.split("=", 1) for l in lines).get(k)]
     return target, missing
 
@@ -193,7 +198,7 @@ STAGED = []
 def stage_function():
     """Only stage in unoccupied paths in the project that owns the local stack."""
     for name in ("chat", "delete-input"):
-        target = os.path.join(ENGINE, "supabase", "functions", name)
+        target = os.path.join(DATABASE, "supabase", "functions", name)
         if os.path.lexists(target):
             raise FileExistsError("Function staging target already exists")
         shutil.copytree(os.path.join(WEBAPP, "supabase", "functions", name), target)
@@ -208,23 +213,26 @@ def unstage_function():
 def start_serve(sb, env_path):
     """Build argv from the CLI's own help (flag sets differ by version)."""
     stage_function()
-    out, _ = run(sb + ["functions", "serve", "--help"], cwd=ENGINE, timeout=120)
+    out, _ = run(sb + ["functions", "serve", "--help"], cwd=DATABASE, timeout=120)
     help_text = out or ""
     argv = sb + ["functions", "serve", "--env-file", env_path,
-                "--workdir", ENGINE]
+                "--workdir", DATABASE]
     port = None
     if "--port" in help_text:
         argv += ["--port", str(SERVE_PORT)]
         port = SERVE_PORT
     if "--no-verify-jwt" in help_text:
         argv.append("--no-verify-jwt")
-    proc = subprocess.Popen(argv, cwd=ENGINE, stdout=subprocess.PIPE,
+    proc = subprocess.Popen(argv, cwd=DATABASE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT)
     return proc, argv, port
 
 
 def main(live):
     print("webapp:", WEBAPP, flush=True)
+    log("aiyo-database checkout", os.path.isdir(MIGRATIONS), DATABASE)
+    if not os.path.isdir(MIGRATIONS):
+        return 1
     out, err = run(["docker", "info"], timeout=30)
     log("docker running", out is not None, "" if out else err.splitlines()[0][:150])
     if out is None:
@@ -237,7 +245,7 @@ def main(live):
     status = stack_status(sb)
     if status is None:
         print("stack is down, starting (first run can take minutes) ...", flush=True)
-        out, err = run(sb + ["start"], cwd=ENGINE, timeout=900)
+        out, err = run(sb + ["start"], cwd=DATABASE, timeout=900)
         log("supabase start", out is not None, "" if out else err[-300:])
         status = stack_status(sb) if out else None
     log("stack status readable", status is not None)
@@ -249,15 +257,14 @@ def main(live):
     log("db container found", container is not None, container or "")
     if container is None:
         return 1
-    for label, paths in (
-        ("engine plain service names migration",
-         [os.path.join(ENGINE, "supabase", "migrations", "20261229000000_plain_service_names.sql")]),
-        ("engine input-path migration",
-         [os.path.join(ENGINE, "supabase", "migrations", "20261229000100_assistant_input_path.sql")]),
-        ("assistant and delete migrations",
-         [os.path.join(WEBAPP, "supabase", "migrations", name)
-          for name in ("202612290001_assistant.sql", "202612290002_delete_input.sql")]),
+    for label, names in (
+        ("plain service names migration", ("20261229000000_plain_service_names.sql",)),
+        ("input-path migration", ("20261229000100_assistant_input_path.sql",)),
+        ("assistant, delete and history migrations",
+         ("20261229000200_assistant.sql", "20261229000300_delete_input.sql",
+          "20261229000400_thread_activity.sql")),
     ):
+        paths = [os.path.join(MIGRATIONS, name) for name in names]
         if not all(os.path.exists(path) for path in paths):
             log(label, False, "migration missing")
             return 1
@@ -284,6 +291,8 @@ def main(live):
             " AND table_name IN ('threads','messages','memory')", "3"),
         "delete_input function": (
             "SELECT COUNT(*) FROM pg_proc WHERE proname='delete_input'", "1"),
+        "thread activity trigger": (
+            "SELECT COUNT(*) FROM pg_trigger WHERE tgname='touch_thread_on_message'", "1"),
     }
     for label, (sql, want) in checks.items():
         out, err = psql(container, sql=sql)
@@ -291,7 +300,7 @@ def main(live):
 
     ollama_model, ollama_tags = pick_ollama_model()
     print("ollama tags:", ollama_tags or "daemon unreachable", flush=True)
-    env_path, missing = write_function_env(status, load_project_env(), ollama_model or "llama3.1")
+    env_path, missing = write_function_env(status, load_project_env(), ollama_model or "llama3.1", live)
     log("function env file", not missing, ("missing " + ",".join(missing)) if missing else env_path)
     if missing:
         return 1
@@ -336,6 +345,7 @@ def main(live):
         code, _ = http("POST", base, body={"message": "hi"}, timeout=10)
         log("POST without token is 401", code == 401, f"got {code}")
         verify_delete(api, status, base.rsplit("/", 1)[0] + "/delete-input")
+        verify_history(api, status, base)
         if live:
             live_chat(api, status.get("SERVICE_ROLE_KEY", ""), base, container, ollama_model)
     finally:
@@ -519,6 +529,83 @@ def verify_delete(api, status, endpoint):
             code, _ = http("DELETE", auth + "admin/users/" + uid, headers=admin)
             clean &= code == 200
         log("synthetic file fixtures cleaned up", clean)
+
+
+def verify_history(api, status, chat):
+    """Thread history: activity ordering, reload, per-user isolation."""
+    if api.rstrip("/") not in ("http://127.0.0.1:54321", "http://localhost:54321"):
+        log("local-only history tests", False)
+        return
+    api = api.rstrip("/")
+    rest = api + "/rest/v1/"
+    auth = api + "/auth/v1/"
+    key = status["SERVICE_ROLE_KEY"]
+    admin = {"apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json"}
+    users = []
+    try:
+        tokens = []
+        for _ in range(2):
+            credentials = {"email": f"history-{uuid.uuid4().hex[:12]}@example.com",
+                           "password": "verify-pass-123"}
+            code, raw = http("POST", auth + "admin/users",
+                             {**credentials, "email_confirm": True}, admin)
+            if code not in (200, 201):
+                log("create history tester", False, f"HTTP {code}")
+                raise CheckFailed
+            users.append(json.loads(raw)["id"])
+            code, raw = http("POST", auth + "token?grant_type=password", credentials, admin)
+            if code != 200:
+                log("sign in history tester", False, f"HTTP {code}")
+                raise CheckFailed
+            tokens.append({"apikey": status["ANON_KEY"], "Content-Type": "application/json",
+                           "Authorization": "Bearer " + json.loads(raw)["access_token"]})
+        owner, other = tokens
+        own = dict(owner, Prefer="return=representation")
+
+        def post(label, url, headers, body, expect=(200, 201)):
+            code, raw = http("POST", url, body, headers)
+            if code not in expect:
+                log(label, False, f"HTTP {code}")
+                raise CheckFailed
+            return json.loads(raw) if raw else None
+
+        first = post("create first thread", rest + "threads", own,
+                     {"user_id": users[0], "title": "first"})[0]["id"]
+        second = post("create second thread", rest + "threads", own,
+                      {"user_id": users[0], "title": "second"})[0]["id"]
+        post("message in first", rest + "messages", own,
+             {"thread_id": first, "role": "user", "content": "hello"})
+        post("message in second", rest + "messages", own,
+             {"thread_id": second, "role": "user", "content": "hi"})
+        post("later message in first", rest + "messages", own,
+             {"thread_id": first, "role": "assistant", "content": "welcome"})
+        code, raw = http("GET", rest + "threads?select=id&order=updated_at.desc", headers=owner)
+        rows = json.loads(raw) if code == 200 else []
+        log("history orders by activity",
+            code == 200 and [r["id"] for r in rows[:2]] == [first, second], f"HTTP {code}")
+        code, raw = http("GET", rest + f"messages?thread_id=eq.{first}&select=role,content&order=created_at",
+                         headers=owner)
+        rows = json.loads(raw) if code == 200 else []
+        log("thread messages reload",
+            code == 200 and [(r["role"], r["content"]) for r in rows]
+            == [("user", "hello"), ("assistant", "welcome")], f"HTTP {code}")
+        code, raw = http("GET", rest + "threads?select=id", headers=other)
+        code2, raw2 = http("GET", rest + f"messages?thread_id=eq.{first}&select=id", headers=other)
+        log("history is per-user", (code, raw, code2, raw2) == (200, b"[]", 200, b"[]"),
+            f"HTTP {code}/{code2}")
+        # "ollama" needs no key and the owner check answers before any model is called.
+        code, _ = http("POST", chat, {"message": "hi", "model": "ollama", "thread_id": first}, other)
+        log("chat refuses another user's thread", code == 404, f"HTTP {code}")
+        code, raw = http("GET", rest + f"messages?thread_id=eq.{first}&select=id", headers=owner)
+        log("refused chat writes nothing", code == 200 and len(json.loads(raw)) == 2, f"HTTP {code}")
+    except CheckFailed:
+        pass
+    finally:
+        clean = True
+        for uid in users:
+            code, _ = http("DELETE", auth + "admin/users/" + uid, headers=admin)
+            clean &= code == 200
+        log("history fixtures cleaned up", clean)
 
 
 def live_chat(api, service_key, base, container, ollama_model):

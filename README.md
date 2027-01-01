@@ -21,6 +21,9 @@ Use synthetic test accounts and documents. Input files are limited to
 6 MB per file. Requested design services are captured for review only.
 The app cannot issue designs, take payments or remove accounts.
 
+Migrations live only in `aiyo-database`. `npm run test:integration` reads them from `../aiyo-database`,
+or from the folder named in `AIYO_DATABASE_DIR`.
+
 ## Develop
 
 ```bash

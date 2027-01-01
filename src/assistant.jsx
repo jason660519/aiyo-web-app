@@ -20,6 +20,7 @@ import {
   Check,
   Trash2,
   RotateCw,
+  History,
 } from "lucide-react";
 import services from "./services.json";
 import "./assistant.css";
@@ -238,6 +239,7 @@ function CaseFiles({ project, onSelect, onDelete, disabled }) {
 
 export default function Assistant({
   user,
+  db,
   projects = [],
   activeProject,
   onGo,
@@ -254,6 +256,9 @@ export default function Assistant({
   const [uploadState, setUploadState] = useState("");
   const [messages, setMessages] = useState([]);
   const [threadId, setThreadId] = useState(null);
+  const [threads, setThreads] = useState([]);
+  const [historyState, setHistoryState] = useState("");
+  const [opening, setOpening] = useState(false);
   const [models, setModels] = useState([
     { id: "gpt-4o-mini", label: "GPT-4o mini", hint: "Cloud", adapter: "openai" },
   ]);
@@ -293,6 +298,11 @@ export default function Assistant({
       })
       .catch(() => {});
   }, [user, endpoint, token]);
+
+  useEffect(() => {
+    if (!user || !db) return;
+    loadThreads();
+  }, [user, db]);
 
   useEffect(() => {
     const onDoc = (e) => {
@@ -416,10 +426,71 @@ export default function Assistant({
     if (it.key === "workspace") setMenu("project");
   }
 
+  /* ---------------- history ---------------- */
+  async function loadThreads() {
+    if (!db || !user) return;
+    setHistoryState("loading");
+    try {
+      const { data, error } = await db
+        .from("threads")
+        .select("id,title,project_id,updated_at")
+        .order("updated_at", { ascending: false })
+        .limit(20);
+      if (error) throw error;
+      setThreads(data || []);
+      setHistoryState("");
+    } catch (e) {
+      setHistoryState("error");
+      setNotice(e.message);
+    }
+  }
+
+  async function loadThread(thread) {
+    if (!db || busy || opening) return;
+    setOpening(true);
+    try {
+      const { data, error } = await db
+        .from("messages")
+        .select("role,content,attachments")
+        .eq("thread_id", thread.id)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw error;
+      /* Newest 100, shown oldest first. */
+      setMessages(
+        (data || [])
+          .reverse()
+          .filter((m) => m.role === "user" || m.role === "assistant")
+          .map((m) => ({
+            role: m.role === "user" ? "user" : "bot",
+            text: m.content,
+            refs: m.role === "user" ? (m.attachments || []).map((a) => a.path) : undefined,
+          })),
+      );
+      setThreadId(thread.id);
+      /* A thread without a project must not keep the one selected before. */
+      setProjectId(thread.project_id || "");
+      setMenu(null);
+      if (thread.project_id && uploadState === "pending") await flushPending(thread.project_id, files);
+    } catch (e) {
+      setNotice(e.message);
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  function newChat() {
+    setThreadId(null);
+    setMessages([]);
+    setMenu(null);
+  }
+
   /* ---------------- send ---------------- */
   async function send() {
+    if (busy || opening) return;
     const body = text.trim();
     if (!body && !files.length) return;
+    const wasNew = !threadId;
     setMessages((m) => [
       ...m,
       { role: "user", text: body, refs: files.map((f) => f.path) },
@@ -470,7 +541,7 @@ export default function Assistant({
               return next;
             });
           }
-          if (payload.done && payload.thread_id) setThreadId(payload.thread_id);
+          if (payload.thread_id) setThreadId(payload.thread_id);
           if (
             payload.tool === "create_study" &&
             payload.status === "done" &&
@@ -496,6 +567,7 @@ export default function Assistant({
       setMessages((m) => [...m, { role: "bot", text: "Assistant unavailable: " + e.message }]);
     } finally {
       setBusy(false);
+      if (wasNew) loadThreads();
     }
   }
 
@@ -703,6 +775,38 @@ export default function Assistant({
                     ))}
                 </>
               )}
+              {menu === "history" && (
+                <>
+                  <div className="aiyo-pop-title">History</div>
+                  <button className="aiyo-item" disabled={busy || opening} onClick={newChat}>
+                    <Plus />
+                    <span className="row">
+                      <span>New chat</span>
+                      <span className="hint">Start a fresh thread</span>
+                    </span>
+                  </button>
+                  {(opening || historyState === "loading") && (
+                    <div className="aiyo-item"><Loader /><span className="row"><span>Loading…</span></span></div>
+                  )}
+                  {!threads.length && historyState !== "loading" && (
+                    <div className="aiyo-item"><span className="row"><span>No conversations yet</span></span></div>
+                  )}
+                  {threads.map((t) => (
+                    <button
+                      className={"aiyo-item" + (t.id === threadId ? " sel" : "")}
+                      key={t.id}
+                      disabled={busy || opening}
+                      onClick={() => loadThread(t)}
+                    >
+                      <MessageSquare />
+                      <span className="row">
+                        <span>{t.title || "Untitled"}</span>
+                        <span className="hint">{new Date(t.updated_at).toLocaleString()}</span>
+                      </span>
+                    </button>
+                  ))}
+                </>
+              )}
               {menu === "files" && (
                 <>
                   <div className="aiyo-pop-title">Case files</div>
@@ -775,6 +879,10 @@ export default function Assistant({
             <button className="aiyo-dockbtn" onClick={() => setMenu(menu === "project" ? null : "project")}>
               <FolderOpen />
               Select project
+            </button>
+            <button className="aiyo-dockbtn" onClick={() => { loadThreads(); setMenu(menu === "history" ? null : "history"); }}>
+              <History />
+              History
             </button>
             <button className="aiyo-dockbtn" onClick={() => setMenu(menu === "files" ? null : "files")}>
               <FileText />

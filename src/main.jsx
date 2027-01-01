@@ -353,6 +353,7 @@ function App() {
         ) : tab === "Assistant" ? (
           <Assistant
             user={user}
+            db={db}
             projects={projects}
             activeProject={active}
             onGo={go}
