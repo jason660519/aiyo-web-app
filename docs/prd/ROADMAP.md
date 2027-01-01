@@ -1,6 +1,6 @@
 # AIYO Property Web App — 開發時程計劃
 
-- 版本：1.0.0
+- 版本：1.1.0
 - 日期：2026-12-29
 - 狀態：Accepted（單一真相來源）
 - 關聯文件：[PRD.md](./PRD.md)、[TESTING.md](./TESTING.md)
@@ -11,7 +11,7 @@
 
 Assistant 對話 tab 端到端（模型選擇、檔案＋資料夾上傳、跨專案記憶、tool 調用）、檔案刪除 UI（兩階段刪除、確認框、重試）、本機 DB 治癒（plain service names migration、自癒驗收）。交付驗收：`local_verify.py` ALL PASS、production build 過、`npm test` 過、Chrome 手動驗收 dev-overlay 0 錯誤、bundle 無 key。測試執行：03、21 全綠，08 手動走完。
 
-## M2. 對話歷史重載（下一個）
+## M2. 對話歷史重載（已完成，2026-12-29）
 
 目標：重整頁面或切回 Assistant，歷史對話讀得回來，不再只留 session。範圍：threads 列表讀取（按 user、按更新倒序）、選 thread 載入 messages（含附件 refs）、新對話開新 thread、沿用既有 RLS（只能讀自己的）。不做：跨裝置同步、thread 改名、刪除 thread（有需求另排）。
 
@@ -48,3 +48,4 @@ Sydney 正式環境、部署管線、多語、行動版都在試點範圍外。�
 ## 變更紀錄
 
 - 1.0.0（2026-12-29）：初版。M1 結案，M2／M3 範圍凍結，M4／M5 只列方向。
+- 1.1.0（2026-12-29）：M2 結案。

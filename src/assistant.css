@@ -630,3 +630,8 @@
 .aiyo-confirm-delete svg {
   animation: aiyo-spin 1s linear infinite;
 }
+
+/* ---- history ---- */
+.aiyo-pop .aiyo-item:disabled {
+  opacity: 0.55;
+}

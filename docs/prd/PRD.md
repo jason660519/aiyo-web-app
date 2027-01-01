@@ -1,6 +1,6 @@
 # AIYO Property Web App — 產品需求文件（PRD）
 
-- 版本：1.0.0
+- 版本：1.1.0
 - 日期：2026-12-29
 - 狀態：Accepted（單一真相來源）
 - 適用範圍：`aiyo-web-app`（React + Vite 單頁應用＋ Supabase Edge Functions）
@@ -84,7 +84,7 @@ Composer 卡片內含附件條（資料夾摘要：名稱、件數、大小，�
 
 Case files 顯示專案地址和狀態（Draft／Submitted · Read only），每列是檔名、相對路徑、刪除中標籤。Draft 才有垃圾桶（刪除中顯示重試圖示），已送件唯讀無按鈕。點垃圾桶開確認框：顯示路徑和地址、警告不可復原、Cancel／Delete（失敗或 pending 顯示 Retry），刪除中 loading 並鎖 Esc。成功顯示 `Deleted {path}` 並同步清掉 composer 裡同專案同 hash 的附件。
 
-Dock 列四顆按鈕：Select project、Case files、Services 開對應選單，Review requests 跳 Projects。對話串只留本次 session：user 訊息附 refs，bot 訊息串流逐字長出，失敗顯示 `Assistant unavailable: {原因}`。Thread id 留在記憶體，跨 tab 沿用同 thread（歷史重載是 M2 功能，未做之前重整頁面只留伺服器端紀錄）。底部提示列：已登入顯示 email 和附件歸屬說明，未登入顯示簽入提示。
+Dock 列五顆按鈕：History、Select project、Case files、Services 開對應選單，Review requests 跳 Projects。對話串只留本次 session：user 訊息附 refs，bot 訊息串流逐字長出，失敗顯示 `Assistant unavailable: {原因}`。Thread id 留在記憶體，跨 tab 沿用同 thread；History 列出最近 20 串（按最後活動倒序），點選載入最新 100 則訊息並還原專案，New chat 開新串，回覆進行中兩者都鎖定。重整後從 History 找回。底部提示列：已登入顯示 email 和附件歸屬說明，未登入顯示簽入提示。
 
 附件上傳規則和 New project 一致（JPG／PNG／PDF、6MB），資料夾可用按鈕選或整包拖進卡片（含子目錄），超規檔案逐個點名退回。選了專案立刻上傳並綁 pid；沒選專案先標 pending，等選了專案或 tool 建出案子才補傳。
 
@@ -124,7 +124,7 @@ Shared: user/session · projects cache · active id · 5s poll (Projects/Assista
 
 ## 5. 後端契約
 
-資料表分兩群。Engine 擁有：`projects`（案子，`intake_payload.services` 存服務陣列，`submitted` 旗標鎖定）、`uploaded_assets`（附件，`path` 存相對路徑，`delete_pending` 標刪除中）、`site_facts`、`design_scenarios`、`compute_jobs`（每服務一件，`worker_type` 固定 `local_cad`）、`artifacts`（成果，`sha256` 必驗）。Web app 擁有：`threads`（對話串，可綁專案）、`messages`（user／assistant，附件存 jsonb）、`memory`（address／building／service／preference，weight 累加）。
+所有 migration 都在 `aiyo-database`，本 repo 不放。資料表依用途分兩群。案件與運算：`projects`（案子，`intake_payload.services` 存服務陣列，`submitted` 旗標鎖定）、`uploaded_assets`（附件，`path` 存相對路徑，`delete_pending` 標刪除中）、`site_facts`、`design_scenarios`、`compute_jobs`（每服務一件，`worker_type` 固定 `local_cad`）、`artifacts`（成果，`sha256` 必驗）。Assistant 對話：`threads`（對話串，可綁專案）、`messages`（user／assistant，附件存 jsonb）、`memory`（address／building／service／preference，weight 累加）。
 
 RPC 語義：`create_study` 用 `request_id` 冪等，同 hash 回傳舊案，不同內容同 id 報 `Request conflict`；服務限 14 個 id 且 1–14 項，地址 1–240 字。`submit_intake` 要求擁有者且服務含 Site_Information，否則 `Invalid intake`；刪除中有 pending 時 trigger 擋下並提示先完成刪除。`register_input` 驗檔名、digest、path（防 `..`），已送件報 `Intake closed`，Storage 無物件報 `Missing object`，同 uri 重複直接成功。`prepare_input_delete`＋`delete_input` 兩階段刪除：只許 Draft 擁有者，asset_id 對不上（stale dialog）拒絕，Storage 還在就等重試。
 
