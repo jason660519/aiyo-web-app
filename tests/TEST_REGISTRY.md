@@ -6,16 +6,16 @@ Last updated: 2027-01-01
 
 ## Summary
 
-- Implemented and runnable in this pass: `21_SMOKE_TESTS` (`npm test`, PASS).
+- Implemented and runnable in this pass: `01_UNIT_TESTS`, `21_SMOKE_TESTS` (`npm test`, PASS).
 - Implemented, requires local Supabase pilot stack: `03_INTEGRATION_TESTS` (`npm run test:integration`, PASS).
-- Applicable but not yet implemented: `01`, `02`, `07`, `08`, `14`, `15`, `17`, `22`.
+- Applicable but not yet implemented: `02`, `07`, `08`, `14`, `15`, `17`, `22`.
 - Excluded with reason: all remaining categories (see table).
 
 ## Registry
 
 | Category | Applicability | Runner | Last result | Reason / evidence |
 |---|---|---|---|---|
-| `01_UNIT_TESTS` | Planned | — | Not a pass | No unit test file yet; src modules not isolated for unit tests. |
+| `01_UNIT_TESTS` | Applicable (implemented) | npm test | PASS (2027-01-01) | tests/01_UNIT_TESTS/services.test.mjs: catalogue, prices and selection rules only; other src modules not covered. |
 | `02_COMPONENT_TESTS` | Planned | — | Not a pass | React components not yet tested; no DOM test harness installed. |
 | `03_INTEGRATION_TESTS` | Applicable (implemented) | npm run test:integration | PASS (2027-01-01) | tests/03_INTEGRATION_TESTS/local_verify.py requires the local Supabase pilot stack and an `aiyo-database` checkout. |
 | `04_FUNCTIONAL_TESTS` | N/A (excluded) | — | Excluded | No browser E2E framework; smoke only proves build and page load. |

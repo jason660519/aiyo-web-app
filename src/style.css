@@ -262,6 +262,21 @@ select,
   color: white;
   border: none;
 }
+.offers h3 {
+  margin: 20px 0 9px;
+}
+.grid button div {
+  flex: 1;
+  text-align: left;
+}
+.grid button div small {
+  display: block;
+  margin: 3px 0 0;
+}
+.grid button:disabled[aria-pressed="false"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 .grid svg {
   width: 16px;
   height: 16px;

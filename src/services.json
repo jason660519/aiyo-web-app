@@ -1,16 +1,521 @@
 {
-  "Site_Information_Service": "Site Information",
-  "Existing_Site_Modelling_Service": "Existing Site Modelling",
-  "Building_Regulations_Assessment_Service": "Building Regulations Assessment",
-  "Property_Feasibility_Report_Service": "Financial Feasibility",
-  "CAD_Drawing_Service": "2D Drawings",
-  "BIM_3D_Modelling_Service": "3D BIM Model",
-  "Exterior_Concept_Visualisation_Service": "Exterior Concept Images",
-  "Interior_Concept_Visualisation_Service": "Interior Concept Images",
-  "Architectural_Animation_Service": "Architectural Animation",
-  "Structural_Analysis_Service": "Structural Analysis",
-  "Construction_Parameters_Service": "Construction Parameters",
-  "Manufacturing_Shop_Drawing_Service": "Manufacturing and Shop Drawings",
-  "Property_Development_Application_Service": "Development Application Documents",
-  "Construction_Certificate_Documents_Service": "Construction Certificate Documents"
+  "country": "AU",
+  "services": [
+    {
+      "service_code": "SVC-DES-01",
+      "stage": "concept_design",
+      "name_en": "Site Analysis and Information Report",
+      "description_en": "Site investigation and basic land information report: what can be built, the constraints, and any undisclosed issues, major projects or occupation problems.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 218.9,
+      "is_starting_price": false,
+      "billing_unit": "per_project",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF"
+      ],
+      "workspace_service": "Site_Information_Service"
+    },
+    {
+      "service_code": "SVC-DES-02",
+      "stage": "concept_design",
+      "name_en": "Existing Site Aerial Photography",
+      "description_en": "Aerial photos and 4K video of the site for early design. No survey mesh. A licensed pilot is charged separately.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 548.9,
+      "is_starting_price": false,
+      "billing_unit": "per_project",
+      "addon_fees_json": {
+        "licensed_pilot": 500
+      },
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "JPG",
+        "MP4"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-DES-03",
+      "stage": "concept_design",
+      "name_en": "Land Survey",
+      "description_en": "Site survey by a licensed surveyor. Control points, AHD levels and GPS positioning are charged separately.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 1650.0,
+      "is_starting_price": false,
+      "billing_unit": "per_project",
+      "addon_fees_json": {
+        "control_points_ahd_gps": 800
+      },
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "DWG",
+        "PDF"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-DES-04",
+      "stage": "concept_design",
+      "name_en": "Regulations Assessment",
+      "description_en": "The main building controls and parameters for one building type, ready for 3D modelling.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 548.9,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF"
+      ],
+      "workspace_service": "Building_Regulations_Assessment_Service"
+    },
+    {
+      "service_code": "SVC-DES-05",
+      "stage": "concept_design",
+      "name_en": "Construction Parameters",
+      "description_en": "Development and design parameters for one building type.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 649.0,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF"
+      ],
+      "workspace_service": "Construction_Parameters_Service"
+    },
+    {
+      "service_code": "SVC-DES-06",
+      "stage": "concept_design",
+      "name_en": "FSR Report",
+      "description_en": "Floor space ratio (FSR) calculation and analysis for one building type.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 275.0,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-DES-07",
+      "stage": "concept_design",
+      "name_en": "2D Floor Layout Concept Design",
+      "description_en": "One 2D floor layout concept.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 220.0,
+      "is_starting_price": false,
+      "billing_unit": "per_time",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF",
+        "DWG"
+      ],
+      "workspace_service": "CAD_Drawing_Service"
+    },
+    {
+      "service_code": "SVC-DES-08",
+      "stage": "concept_design",
+      "name_en": "5-View Architectural Exterior Design",
+      "description_en": "Five exterior views: front, rear, both sides and aerial.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 220.0,
+      "is_starting_price": false,
+      "billing_unit": "per_time",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PNG",
+        "PDF"
+      ],
+      "workspace_service": "Exterior_Concept_Visualisation_Service"
+    },
+    {
+      "service_code": "SVC-DES-09",
+      "stage": "concept_design",
+      "name_en": "Exterior Images",
+      "description_en": "AI-assisted exterior image, one generation included. Extra API adjustments are charged per call.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 5.5,
+      "is_starting_price": false,
+      "billing_unit": "per_image",
+      "addon_fees_json": {
+        "extra_api_call": 1
+      },
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PNG",
+        "JPG"
+      ],
+      "workspace_service": "Exterior_Concept_Visualisation_Service"
+    },
+    {
+      "service_code": "SVC-DES-10",
+      "stage": "concept_design",
+      "name_en": "Interior Images",
+      "description_en": "AI-assisted interior image, one generation included. Extra API adjustments are charged per call.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 5.5,
+      "is_starting_price": false,
+      "billing_unit": "per_image",
+      "addon_fees_json": {
+        "extra_api_call": 1
+      },
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PNG",
+        "JPG"
+      ],
+      "workspace_service": "Interior_Concept_Visualisation_Service"
+    },
+    {
+      "service_code": "SVC-DES-11",
+      "stage": "concept_design",
+      "name_en": "Financial Feasibility Predict",
+      "description_en": "Development cost, revenue and financial feasibility forecast for one building type.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 438.9,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "workspace_service": "Property_Feasibility_Report_Service"
+    },
+    {
+      "service_code": "SVC-ENG-12",
+      "stage": "details_design",
+      "name_en": "6D BIM Modelling",
+      "description_en": "6D BIM model of a new building in Revit or SketchUp, with materials, fire, air conditioning, kitchen and electrical drawings.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 3300.0,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "RVT",
+        "SKP",
+        "IFC"
+      ],
+      "workspace_service": "BIM_3D_Modelling_Service"
+    },
+    {
+      "service_code": "SVC-ENG-13",
+      "stage": "details_design",
+      "name_en": "Structural Analysis",
+      "description_en": "Structural analysis for one building type.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 1639.0,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF"
+      ],
+      "workspace_service": "Structural_Analysis_Service"
+    },
+    {
+      "service_code": "SVC-ENG-14",
+      "stage": "details_design",
+      "name_en": "Shop Drawing",
+      "description_en": "Shop drawings, charged by the hour.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 132.0,
+      "is_starting_price": false,
+      "billing_unit": "per_hour",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "DWG",
+        "PDF"
+      ],
+      "workspace_service": "Manufacturing_Shop_Drawing_Service"
+    },
+    {
+      "service_code": "SVC-ENG-15",
+      "stage": "details_design",
+      "name_en": "Cost Estimate & Technical Specifications",
+      "description_en": "Cost estimate, technical specifications and construction contract documents.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 3300.0,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF",
+        "DOCX",
+        "XLSX"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-ENG-16",
+      "stage": "details_design",
+      "name_en": "Construction Schedule Gantt Chart",
+      "description_en": "Construction schedule and milestone Gantt chart.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 3300.0,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF",
+        "XLSX"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-ENG-17",
+      "stage": "details_design",
+      "name_en": "Animation",
+      "description_en": "3D walkthrough animation of the design model. Does not include compositing into aerial footage.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 88.0,
+      "is_starting_price": false,
+      "billing_unit": "per_second",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "MP4"
+      ],
+      "workspace_service": "Architectural_Animation_Service"
+    },
+    {
+      "service_code": "SVC-AER-01",
+      "stage": "aerial_modelling",
+      "name_en": "Orthomosaic & Textured Mesh",
+      "description_en": "Flight on a fixed route and photogrammetry: orthomosaic, textured 3D site mesh and a simple elevation report.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 548.9,
+      "is_starting_price": false,
+      "billing_unit": "per_flight",
+      "addon_fees_json": {},
+      "usage_limits_json": {
+        "small_site_ha_max": 5,
+        "medium_site_ha_max": 50,
+        "monthly_tracking_price_range": [
+          600,
+          900
+        ],
+        "monthly_tracking_discount_pct": [
+          20,
+          40
+        ]
+      },
+      "deliverable_formats": [
+        "GeoTIFF",
+        "OBJ",
+        "FBX",
+        "PDF"
+      ],
+      "workspace_service": "Existing_Site_Modelling_Service"
+    },
+    {
+      "service_code": "SVC-AER-02",
+      "stage": "aerial_modelling",
+      "name_en": "Point Cloud / Scan to Cloud",
+      "description_en": "Dense coloured point cloud, ground levels and contours. LiDAR is added where trees cover the site.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 1650.0,
+      "is_starting_price": true,
+      "billing_unit": "per_project",
+      "addon_fees_json": {
+        "lidar_canopy_penetration": "quote"
+      },
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "LAS",
+        "LAZ",
+        "E57",
+        "RCP",
+        "DWG"
+      ],
+      "workspace_service": "Existing_Site_Modelling_Service"
+    },
+    {
+      "service_code": "SVC-AER-03",
+      "stage": "aerial_modelling",
+      "name_en": "Scan to BIM / Scan to Plan",
+      "description_en": "Parametric model or 2D plans of an existing building, rebuilt from a point cloud or aerial mesh.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 880.0,
+      "is_starting_price": true,
+      "billing_unit": "per_project",
+      "addon_fees_json": {
+        "scan_to_bim_lod200_300_min": 3250
+      },
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "RVT",
+        "IFC",
+        "DWG"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-AER-04",
+      "stage": "aerial_modelling",
+      "name_en": "ArchViz & Blender/UE5 Integration",
+      "description_en": "The new design placed in the real aerial site in Blender or UE5, as composite images and walkthrough animation.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 660.0,
+      "is_starting_price": true,
+      "billing_unit": "per_project",
+      "addon_fees_json": {
+        "anim_per_sec_range": [
+          120,
+          200
+        ],
+        "bundle_3_renders_30s_anim": [
+          3500,
+          6000
+        ]
+      },
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PNG",
+        "JPG",
+        "MP4"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-AER-05",
+      "stage": "aerial_modelling",
+      "name_en": "3D Gaussian Splatting / Digital Twin",
+      "description_en": "Interactive photorealistic 3D scene and digital twin, rebuilt from aerial video with 3D Gaussian Splatting.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 440.0,
+      "is_starting_price": true,
+      "billing_unit": "per_project",
+      "addon_fees_json": {
+        "interactive_digital_twin_range": [
+          1500,
+          5000
+        ]
+      },
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "URL",
+        "PLY",
+        "SPLAT"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-SUB-01",
+      "stage": "webapp_subscription",
+      "name_en": "Online AI DA/CC/CDC Documents Management Subscription",
+      "description_en": "Online management of DA, CC and CDC permits and application documents. Unlimited cases.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 27.5,
+      "is_starting_price": false,
+      "billing_unit": "per_month",
+      "addon_fees_json": {},
+      "usage_limits_json": {
+        "unlimited_cases": true
+      },
+      "deliverable_formats": [
+        "WEB_APP"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-SUB-02",
+      "stage": "webapp_subscription",
+      "name_en": "Cloud Space and AI Engine Service",
+      "description_en": "Cloud storage for photos, video, Word, Excel and PDF, with AI agents. Unlimited cases, with fair use limits of 50 GB and 200 AI calls a month.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 27.5,
+      "is_starting_price": false,
+      "billing_unit": "per_month",
+      "addon_fees_json": {
+        "overage_billing": "pay_as_you_go"
+      },
+      "usage_limits_json": {
+        "unlimited_cases": true,
+        "storage_gb_monthly": 50,
+        "ai_agent_calls_monthly": 200
+      },
+      "deliverable_formats": [
+        "WEB_APP",
+        "CLOUD_STORAGE"
+      ],
+      "workspace_service": null
+    },
+    {
+      "service_code": "SVC-ENG-18",
+      "stage": "details_design",
+      "name_en": "Development Application (DA) Documents",
+      "description_en": "The document set for a development application. Council fees and licensed professionals' sign-off are not included.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 3900.0,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF",
+        "DOCX"
+      ],
+      "workspace_service": "Property_Development_Application_Service"
+    },
+    {
+      "service_code": "SVC-ENG-19",
+      "stage": "details_design",
+      "name_en": "Construction Certificate (CC) Documents",
+      "description_en": "The document set for a construction certificate and tender. Government fees and licensed professionals' sign-off are not included.",
+      "currency": "AUD",
+      "tax_rate": 0.1,
+      "price_inc_tax": 4900.0,
+      "is_starting_price": false,
+      "billing_unit": "per_construction_type",
+      "addon_fees_json": {},
+      "usage_limits_json": {},
+      "deliverable_formats": [
+        "PDF",
+        "DOCX"
+      ],
+      "workspace_service": "Construction_Certificate_Documents_Service"
+    }
+  ]
 }
