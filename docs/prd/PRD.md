@@ -1,6 +1,6 @@
 # AIYO Property Web App — 產品需求文件（PRD）
 
-- 版本：1.2.0
+- 版本：1.3.0
 - 日期：2027-01-01
 - 狀態：Accepted（單一真相來源）
 - 適用範圍：`aiyo-web-app`（React + Vite 單頁應用＋ Supabase Edge Functions）
@@ -54,11 +54,11 @@ Account 不是 sidebar tab，只能從 footer 的 Sign in 或被守衛導過來�
 
 這是預設首頁。頂部 hero 寫 `01 / PROJECT INTAKE`、標題 `Start a site study`、試點提醒，右側 Tower 插圖。表單依序是：地址輸入（必填、MapPin 圖示、placeholder 給格式範例）、建築類型下拉（Shop top housing、Residential apartments、Boarding house、Childcare centre、Undecided）、檔案拖放區、上傳清單、Services 區（已選數量、試點說明、26 項開關，依四個階段分組並顯示含 GST 價格）、送出列（Private workspace 標籤、主按鈕）。
 
-服務開關第一格（Site Information）永遠鎖定並標 Required，有 `workspace_service` 的項目可自由切換並即時更新已選數；沒有的顯示 `Not available to order yet` 且不能選。共用同一個 `workspace_service` 的項目（SVC-DES-08／09、SVC-AER-01／02）選一項會取代另一項，因為案件目前只存 `workspace_service`。檔案區只接受 JPG／PNG／PDF 且單檔 ≤6MB，違規整批清空並報錯，不接受半批。
+服務開關第一格（Site Information）永遠鎖定並標 Required，有 `workspace_service` 的項目可自由切換並即時更新已選數；沒有的顯示 `Not available to order yet` 且不能選。共用同一個 `workspace_service` 的項目（SVC-DES-08／09、SVC-AER-01／02）可同時選，案件會記錄選了哪幾項與當時價格。檔案區只接受 JPG／PNG／PDF 且單檔 ≤6MB，違規整批清空並報錯，不接受半批。
 
-送出流程固定五步：未登入先去 Account；呼叫 `create_study`（地址、建築、服務、`request_id`）；逐檔算 SHA-256 傳 Storage（409 視為已存在）；逐檔 `register_input`（pid、檔名、digest，不帶 path）；`submit_intake` 送件。成功後進 Projects 並打開剛建的案子，表單清空。失敗保留 `pending` id，主按鈕變 `Retry submission`，同一個 `request_id` 重送不會建出重複案子；`Edit as new study` 可放棄重試並提示先去 Projects 確認。
+送出流程固定五步：未登入先去 Account；呼叫 `create_study`（地址、建築、`offers` 的 SVC 代碼、`request_id`）；逐檔算 SHA-256 傳 Storage（409 視為已存在）；逐檔 `register_input`（pid、檔名、digest，不帶 path）；`submit_intake` 送件。成功後進 Projects 並打開剛建的案子，表單清空。失敗保留 `pending` id，主按鈕變 `Retry submission`，同一個 `request_id` 重送不會建出重複案子；`Edit as new study` 可放棄重試並提示先去 Projects 確認。
 
-使用者故事 US-INTAKE-1：操作員填地址、選服務、丟三張圖按送出，一次做完建案傳檔送件。驗收：Projects 出現該案，compute_jobs 筆數等於所選服務數，Storage 有三個物件。
+使用者故事 US-INTAKE-1：操作員填地址、選服務、丟三張圖按送出，一次做完建案傳檔送件。驗收：Projects 出現該案，compute_jobs 筆數等於所選項目的不重複 `workspace_service` 數，Storage 有三個物件。
 
 使用者故事 US-INTAKE-2：送件到一半斷線，重送不會建出重複案子。驗收：用同 `request_id` 打兩次 `create_study` 只留一案。
 
@@ -126,7 +126,7 @@ Shared: user/session · projects cache · active id · 5s poll (Projects/Assista
 
 所有 migration 都在 `aiyo-database`，本 repo 不放。資料表依用途分兩群。案件與運算：`projects`（案子，`intake_payload.services` 存服務陣列，`submitted` 旗標鎖定）、`uploaded_assets`（附件，`path` 存相對路徑，`delete_pending` 標刪除中）、`site_facts`、`design_scenarios`、`compute_jobs`（每服務一件，`worker_type` 固定 `local_cad`）、`artifacts`（成果，`sha256` 必驗）。Assistant 對話：`threads`（對話串，可綁專案）、`messages`（user／assistant，附件存 jsonb）、`memory`（address／building／service／preference，weight 累加）。
 
-RPC 語義：`create_study` 用 `request_id` 冪等，同 hash 回傳舊案，不同內容同 id 報 `Request conflict`；服務限 14 個 id 且 1–14 項，地址 1–240 字。`submit_intake` 要求擁有者且服務含 Site_Information，否則 `Invalid intake`；刪除中有 pending 時 trigger 擋下並提示先完成刪除。`register_input` 驗檔名、digest、path（防 `..`），已送件報 `Intake closed`，Storage 無物件報 `Missing object`，同 uri 重複直接成功。`prepare_input_delete`＋`delete_input` 兩階段刪除：只許 Draft 擁有者，asset_id 對不上（stale dialog）拒絕，Storage 還在就等重試。
+RPC 語義：`create_study` 用 `request_id` 冪等，同 hash 回傳舊案，不同內容同 id 報 `Request conflict`；`offers` 收 SVC 代碼，並把代碼與當時含稅價存進 `intake_payload.offers`；不帶 `offers` 時（Assistant 建案）服務限 14 個 id 且 1–14 項，地址 1–240 字。`submit_intake` 要求擁有者且服務含 Site_Information，否則 `Invalid intake`；刪除中有 pending 時 trigger 擋下並提示先完成刪除。`register_input` 驗檔名、digest、path（防 `..`），已送件報 `Intake closed`，Storage 無物件報 `Missing object`，同 uri 重複直接成功。`prepare_input_delete`＋`delete_input` 兩階段刪除：只許 Draft 擁有者，asset_id 對不上（stale dialog）拒絕，Storage 還在就等重試。
 
 Storage 有 `case-inputs`（上傳，路徑 `projects/{pid}/inputs/{sha256}`）和 `deliverables`（成果）。刪除走 RLS：`delete_reserved_input` 只准刪已預約物件，`block_reserved_upload` 禁止覆寫刪除中的路徑。前端直刪 Storage 一律被拒，只能走 `delete-input` Function。
 
@@ -150,6 +150,6 @@ Edge Functions：`chat` 提供 GET 模型清單（只給 id／label／hint／ada
 
 ## 附錄 B. 名詞表
 
-Draft：未送件的案子，可傳檔可刪除。Submitted：送件後鎖定，只能讀和下載。intake_payload.services：案子的服務 id 陣列，第一個永遠是 Site_Information_Service。Thread：一次對話串，id 由 proxy 發，訊息存 messages。Memory：跨案記住的 address／building／service／preference，照 weight 取前 20 餵 prompt。Service profile：對話用的服務視角，只影響 prompt 不建 job。Reservation：刪除預約，Storage 刪了但 RPC 沒收尾前的中間態，可重試收尾。
+Draft：未送件的案子，可傳檔可刪除。Submitted：送件後鎖定，只能讀和下載。intake_payload.services：案子的服務 id 陣列，必含 Site_Information_Service，順序不保證。intake_payload.offers：所選 SVC 代碼與當時含稅價。Thread：一次對話串，id 由 proxy 發，訊息存 messages。Memory：跨案記住的 address／building／service／preference，照 weight 取前 20 餵 prompt。Service profile：對話用的服務視角，只影響 prompt 不建 job。Reservation：刪除預約，Storage 刪了但 RPC 沒收尾前的中間態，可重試收尾。
 
 

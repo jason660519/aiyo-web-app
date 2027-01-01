@@ -112,15 +112,9 @@ def db_container():
     return None
 
 
-def psql(container, sql=None, paths=None):
+def psql(container, sql):
     argv = ["docker", "exec", "-i", container, "psql", "-U", "postgres",
            "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-tAX"]
-    if paths:
-        blob = b""
-        for path in paths:
-            with open(path, "rb") as f:
-                blob += f.read() + b"\n"
-        return run(argv + ["-1", "-f", "-"], timeout=120, stdin=blob)
     return run(argv + ["-c", sql], timeout=60)
 
 
@@ -257,26 +251,14 @@ def main(live):
     log("db container found", container is not None, container or "")
     if container is None:
         return 1
-    for label, names in (
-        ("plain service names migration", ("20261229000000_plain_service_names.sql",)),
-        ("input-path migration", ("20261229000100_assistant_input_path.sql",)),
-        ("assistant, delete and history migrations",
-         ("20261229000200_assistant.sql", "20261229000300_delete_input.sql",
-          "20261229000400_thread_activity.sql")),
-    ):
-        paths = [os.path.join(MIGRATIONS, name) for name in names]
-        if not all(os.path.exists(path) for path in paths):
-            log(label, False, "migration missing")
-            return 1
-        out, err = psql(container, paths=paths)
-        log(label + " applied", out is not None, "" if out else err[-300:])
-        if out is None:
-            return 1
     checks = {
         "create_study uses plain service names": (
             "SELECT COUNT(*) FROM pg_proc WHERE proname='create_study'"
             " AND pg_get_functiondef(oid) LIKE '%Site_Information_Service%'"
             " AND pg_get_functiondef(oid) NOT LIKE '%PROP-00%'", "1"),
+        "create_study takes offers": (
+            "SELECT pronargs FROM pg_proc WHERE proname='create_study'", "5"),
+        "service_catalog table": ("SELECT to_regclass('public.service_catalog') IS NOT NULL", "t"),
         "submit_intake uses plain service names": (
             "SELECT COUNT(*) FROM pg_proc WHERE proname='submit_intake'"
             " AND pg_get_functiondef(oid) LIKE '%Site_Information_Service%'"
@@ -298,6 +280,16 @@ def main(live):
         out, err = psql(container, sql=sql)
         log("db: " + label, out == want, f"got {out!r}" if out != want else "")
 
+    if FAILED:
+        # Never replay migrations here: an old create_study would come back beside the new one.
+        print("The database is behind aiyo-database. There, run: npx --yes supabase@3.8.0 migration up", flush=True)
+        return 1
+    out, err = psql(container, sql="SELECT COUNT(*) FROM public.service_catalog WHERE country_code='AU' AND is_active")
+    log("db: service_catalog has Australian prices", (out or "0") != "0", err[-300:])
+    if FAILED:
+        print("migration up adds no prices. Run supabase/seeds/countries/au/service_catalog.sql of aiyo-database on"
+              " this database. It is safe to repeat. Do not use db reset: it deletes local data.", flush=True)
+        return 1
     verify_services(container)
 
     ollama_model, ollama_tags = pick_ollama_model()
@@ -348,6 +340,7 @@ def main(live):
         log("POST without token is 401", code == 401, f"got {code}")
         verify_delete(api, status, base.rsplit("/", 1)[0] + "/delete-input")
         verify_history(api, status, base)
+        verify_offers(api, status)
         if live:
             live_chat(api, status.get("SERVICE_ROLE_KEY", ""), base, container, ollama_model)
     finally:
@@ -371,16 +364,12 @@ def verify_services(container):
     """src/services.json holds what service_catalog lets a visitor read. Changes nothing: always rolls back."""
     with open(os.path.join(WEBAPP, "src", "services.json"), encoding="utf-8") as f:
         ours = json.load(f)
-    exists, _ = psql(container, sql="SELECT to_regclass('public.service_catalog') IS NOT NULL")
     script = ["BEGIN;"]
     try:
         # The seed updates existing rows, so an old local database is compared with the current prices too.
-        paths = [os.path.join(DATABASE, "supabase", "seeds", "countries", ours["country"].lower(), "service_catalog.sql")]
-        if exists == "f":
-            paths.insert(0, os.path.join(MIGRATIONS, "20270101000000_service_catalog.sql"))
-        for path in paths:
-            with open(path, encoding="utf-8") as f:
-                script.append(f.read())
+        with open(os.path.join(DATABASE, "supabase", "seeds", "countries", ours["country"].lower(),
+                               "service_catalog.sql"), encoding="utf-8") as f:
+            script.append(f.read())
     except OSError as error:
         log("services.json matches service_catalog", False, type(error).__name__)
         return
@@ -641,6 +630,55 @@ def verify_history(api, status, chat):
             code, _ = http("DELETE", auth + "admin/users/" + uid, headers=admin)
             clean &= code == 200
         log("history fixtures cleaned up", clean)
+
+
+def verify_offers(api, status):
+    """A study keeps the chosen offers, two of which share one workspace service."""
+    if api.rstrip("/") not in ("http://127.0.0.1:54321", "http://localhost:54321"):
+        log("local-only offer tests", False)
+        return
+    api = api.rstrip("/")
+    key = status["SERVICE_ROLE_KEY"]
+    admin = {"apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json"}
+    credentials = {"email": f"offers-{uuid.uuid4().hex[:12]}@example.com", "password": "verify-pass-123"}
+    code, raw = http("POST", api + "/auth/v1/admin/users", {**credentials, "email_confirm": True}, admin)
+    if code not in (200, 201):
+        log("create offers tester", False, f"HTTP {code}")
+        return
+    uid = json.loads(raw)["id"]
+    try:
+        code, raw = http("POST", api + "/auth/v1/token?grant_type=password", credentials, admin)
+        if code != 200:
+            log("sign in offers tester", False, f"HTTP {code}")
+            return
+        user = {"apikey": status["ANON_KEY"], "Content-Type": "application/json",
+                "Authorization": "Bearer " + json.loads(raw)["access_token"]}
+
+        def study(**choice):
+            return http("POST", api + "/rest/v1/rpc/create_study",
+                        {"site": "1 Example St, Testville", "building": "Undecided", **choice}, user)[0]
+
+        pid = str(uuid.uuid4())
+        offers = ["SVC-DES-01", "SVC-DES-08", "SVC-DES-09"]
+        code = study(services=None, offers=offers, request_id=pid)
+        again = study(services=None, offers=offers[::-1], request_id=pid)
+        log("study with two offers of one service", (code, again) == (200, 200), f"HTTP {code}, retry {again}")
+        code, raw = http("GET", api + f"/rest/v1/projects?project_id=eq.{pid}"
+                         "&select=intake_payload,compute_jobs(job_kind)", headers=user)
+        row = (json.loads(raw) or [{}])[0] if code == 200 else {}
+        saved = {o["service_code"]: o["price_inc_tax"] for o in row.get("intake_payload", {}).get("offers", [])}
+        with open(os.path.join(WEBAPP, "src", "services.json"), encoding="utf-8") as f:
+            prices = {o["service_code"]: o["price_inc_tax"] for o in json.load(f)["services"]}
+        log("offers and prices saved", saved == {c: prices[c] for c in offers}, str(saved))
+        log("one job for each workspace service", len(row.get("compute_jobs", [])) == 2)
+        code = study(services=None, offers=["SVC-DES-01", "SVC-DES-02"], request_id=str(uuid.uuid4()))
+        log("offer that cannot be ordered yet refused", code == 400, f"HTTP {code}")
+        code = study(services=["Site_Information_Service"], request_id=str(uuid.uuid4()))
+        log("call without offers still works", code == 200, f"HTTP {code}")
+    finally:
+        code, _ = http("DELETE", api + "/rest/v1/projects?owner_id=eq." + uid, headers=admin)
+        code2, _ = http("DELETE", api + "/auth/v1/admin/users/" + uid, headers=admin)
+        log("offer fixtures cleaned up", (code, code2) == (204, 200), f"HTTP {code}/{code2}")
 
 
 def live_chat(api, service_key, base, container, ollama_model):

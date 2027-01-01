@@ -38,15 +38,11 @@ export function price(offer) {
   return `${offer.is_starting_price ? "From " : ""}${amount} ${UNITS[offer.billing_unit]}`;
 }
 
-/* A study stores the workspace service, and two offers can share one. Until the offer itself is stored,
-   a study holds one offer of each, so choosing one replaces the other. */
 export function toggle(selected, offer) {
   if (offer.service_code === REQUIRED || !offer.workspace_service) return selected;
-  if (selected.includes(offer.service_code)) return selected.filter((c) => c !== offer.service_code);
-  const same = offers
-    .filter((o) => o.workspace_service === offer.workspace_service)
-    .map((o) => o.service_code);
-  return [...selected.filter((c) => !same.includes(c)), offer.service_code];
+  return selected.includes(offer.service_code)
+    ? selected.filter((c) => c !== offer.service_code)
+    : [...selected, offer.service_code];
 }
 
 /* What the assistant is told: its prompt knows services by ID. */
@@ -55,10 +51,13 @@ export const profileText = (name) => {
   return offer?.workspace_service ? `${name} (${offer.workspace_service})` : name;
 };
 
-/* The IDs create_study accepts, in catalogue order. */
-export const workspaceServices = (selected) =>
-  offers.filter((o) => selected.includes(o.service_code)).map((o) => o.workspace_service);
-
-/* Both names when two offers share the workspace service. */
-export const jobName = (id) =>
-  offers.filter((o) => o.workspace_service === id).map((o) => o.name_en).join(" or ") || id;
+/* A job covers one workspace service, which two offers can share. Studies made before offers were stored, and
+   those the assistant makes, do not say which one was meant, so both names show. */
+export function jobName(id, chosen) {
+  const codes = (chosen || []).map((c) => c.service_code);
+  const sharing = offers.filter((o) => o.workspace_service === id);
+  const named = sharing.filter((o) => codes.includes(o.service_code));
+  return named.length
+    ? named.map((o) => o.name_en).join(" and ")
+    : sharing.map((o) => o.name_en).join(" or ") || id;
+}
