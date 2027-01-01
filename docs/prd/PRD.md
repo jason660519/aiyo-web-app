@@ -80,11 +80,11 @@ Assistant 是單欄工作台，從上到下：標題、Ridge 插圖、提醒條�
 
 Composer 卡片內含附件條（資料夾摘要：名稱、件數、大小，可按 × 展開為單檔；單檔顯示名稱和大小，× 只 detach 不刪伺服器檔；上傳狀態顯示 Uploading／Uploaded／Upload failed）、輸入框（placeholder `Use / to use Skill`，Enter 送出、Shift+Enter 換行，/ 開啟指令選單、@ 開啟提及選單，上下鍵選、Esc 關）、動作列（+ 按鈕、model chip、profile chip、send 鈕；有字或有附件時 send 亮起，busy 時 disabled）。
 
-彈出選單共七種：plus（Attach files、Upload local folder、Attach images or video、Voice input、Select workspace；語音試點只顯示未串接提示）、slash（/intake、/files、/services、/status、/help）、mention（專案地址＋附件路徑，選了只貼進輸入框）、model（可搜尋，ollama 顯示 Cpu 圖示其餘 Cloud，顯示中英文標籤）、files（Case files）、profile（14 服務，顯示名稱加 id）、project（案件地址加用途，空時提示先建案）。點選單外或按鈕以外區域關閉。
+彈出選單共八種：history（New chat 加最近 20 串）、plus（Attach files、Upload local folder、Attach images or video、Voice input、Select workspace；語音試點只顯示未串接提示）、slash（/intake、/files、/services、/status、/help）、mention（專案地址＋附件路徑，選了只貼進輸入框）、model（可搜尋，ollama 顯示 Cpu 圖示其餘 Cloud，顯示中英文標籤）、files（Case files）、profile（14 服務，顯示名稱加 id）、project（案件地址加用途，空時提示先建案）。點選單外或按鈕以外區域關閉。
 
 Case files 顯示專案地址和狀態（Draft／Submitted · Read only），每列是檔名、相對路徑、刪除中標籤。Draft 才有垃圾桶（刪除中顯示重試圖示），已送件唯讀無按鈕。點垃圾桶開確認框：顯示路徑和地址、警告不可復原、Cancel／Delete（失敗或 pending 顯示 Retry），刪除中 loading 並鎖 Esc。成功顯示 `Deleted {path}` 並同步清掉 composer 裡同專案同 hash 的附件。
 
-Dock 列五顆按鈕：History、Select project、Case files、Services 開對應選單，Review requests 跳 Projects。對話串只留本次 session：user 訊息附 refs，bot 訊息串流逐字長出，失敗顯示 `Assistant unavailable: {原因}`。Thread id 留在記憶體，跨 tab 沿用同 thread；History 列出最近 20 串（按最後活動倒序），點選載入最新 100 則訊息並還原專案，New chat 開新串，回覆進行中兩者都鎖定。重整後從 History 找回。底部提示列：已登入顯示 email 和附件歸屬說明，未登入顯示簽入提示。
+Dock 列五顆按鈕：Select project、History、Case files、Services 開對應選單，Review requests 跳 Projects。對話串只留本次 session：user 訊息附 refs，bot 訊息串流逐字長出，失敗顯示 `Assistant unavailable: {原因}`。Thread id 留在記憶體，離開 Assistant tab 或重整後從 History 找回；History 列出最近 20 串（按最後活動倒序），點選載入最新 100 則訊息並還原專案，New chat 開新串，回覆進行中兩者都鎖定。底部提示列：已登入顯示 email 和附件歸屬說明，未登入顯示簽入提示。
 
 附件上傳規則和 New project 一致（JPG／PNG／PDF、6MB），資料夾可用按鈕選或整包拖進卡片（含子目錄），超規檔案逐個點名退回。選了專案立刻上傳並綁 pid；沒選專案先標 pending，等選了專案或 tool 建出案子才補傳。
 
@@ -130,7 +130,7 @@ RPC 語義：`create_study` 用 `request_id` 冪等，同 hash 回傳舊案，�
 
 Storage 有 `case-inputs`（上傳，路徑 `projects/{pid}/inputs/{sha256}`）和 `deliverables`（成果）。刪除走 RLS：`delete_reserved_input` 只准刪已預約物件，`block_reserved_upload` 禁止覆寫刪除中的路徑。前端直刪 Storage 一律被拒，只能走 `delete-input` Function。
 
-Edge Functions：`chat` 提供 GET 模型清單（只給 id／label／hint／adapter，絕無 key）和 POST SSE（401 無 token、400 壞請求、500 無 key；串流 `delta`、tool 事件、`done` 帶 thread_id、`error` 收尾）；4 個 adapter（openai、anthropic、gemini、ollama）各自串流解析，tool 用 fenced ` ```aiyo ` JSON 調用 5 支（create_study、submit_intake、register_input、list_projects、project_status），建案後寫 memory 並追問一輪。`delete-input` 驗 JWT 和三個參數格式，按預約→刪檔→收尾順序走，回 200／400／401／403／405／409／503，對應前端的三種錯誤文案（重登、不可刪除、重試）。
+Edge Functions：`chat` 提供 GET 模型清單（只給 id／label／hint／adapter，絕無 key）和 POST SSE（401 無 token、404 不是自己的 thread、400 壞請求、500 無 key；串流 `delta`、tool 事件、`done` 帶 thread_id、`error` 收尾）；4 個 adapter（openai、anthropic、gemini、ollama）各自串流解析，tool 用 fenced ` ```aiyo ` JSON 調用 5 支（create_study、submit_intake、register_input、list_projects、project_status），建案後寫 memory 並追問一輪。`delete-input` 驗 JWT 和三個參數格式，按預約→刪檔→收尾順序走，回 200／400／401／403／405／409／503，對應前端的三種錯誤文案（重登、不可刪除、重試）。
 
 ## 6. 非功能需求
 

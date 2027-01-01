@@ -24,6 +24,9 @@
 - Fixed: a thread over 100 messages loaded its oldest 100; it now loads the newest 100.
 - Fixed: New chat stays locked while an answer streams, so the answer cannot land in the new chat.
 - Fixed: `npm test` failed when the checkout path holds a space (`All AIYOs`).
+- Fixed: `chat` used any `thread_id` it was given. It now answers 404 unless the caller owns the thread.
+- Fixed: the model saw the oldest 20 messages of a thread; it now sees the newest 20.
+- Fixed: a study created in a chat is saved on its thread, and a thread without a project clears the selected one.
 - Migrations moved to `aiyo-database` after a byte-for-byte check; `local_verify.py` reads them there.
 - `local_verify.py` asks for the cloud model key only with `--live`.
 

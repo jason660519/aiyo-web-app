@@ -258,6 +258,7 @@ export default function Assistant({
   const [threadId, setThreadId] = useState(null);
   const [threads, setThreads] = useState([]);
   const [historyState, setHistoryState] = useState("");
+  const [opening, setOpening] = useState(false);
   const [models, setModels] = useState([
     { id: "gpt-4o-mini", label: "GPT-4o mini", hint: "Cloud", adapter: "openai" },
   ]);
@@ -445,8 +446,8 @@ export default function Assistant({
   }
 
   async function loadThread(thread) {
-    if (!db || busy || historyState === "loading") return;
-    setHistoryState("loading");
+    if (!db || busy || opening) return;
+    setOpening(true);
     try {
       const { data, error } = await db
         .from("messages")
@@ -467,12 +468,14 @@ export default function Assistant({
           })),
       );
       setThreadId(thread.id);
-      if (thread.project_id) setProjectId(thread.project_id);
+      /* A thread without a project must not keep the one selected before. */
+      setProjectId(thread.project_id || "");
       setMenu(null);
-      setHistoryState("");
+      if (thread.project_id && uploadState === "pending") await flushPending(thread.project_id, files);
     } catch (e) {
-      setHistoryState("error");
       setNotice(e.message);
+    } finally {
+      setOpening(false);
     }
   }
 
@@ -484,6 +487,7 @@ export default function Assistant({
 
   /* ---------------- send ---------------- */
   async function send() {
+    if (busy || opening) return;
     const body = text.trim();
     if (!body && !files.length) return;
     const wasNew = !threadId;
@@ -537,7 +541,7 @@ export default function Assistant({
               return next;
             });
           }
-          if (payload.done && payload.thread_id) setThreadId(payload.thread_id);
+          if (payload.thread_id) setThreadId(payload.thread_id);
           if (
             payload.tool === "create_study" &&
             payload.status === "done" &&
@@ -774,14 +778,14 @@ export default function Assistant({
               {menu === "history" && (
                 <>
                   <div className="aiyo-pop-title">History</div>
-                  <button className="aiyo-item" disabled={busy || historyState === "loading"} onClick={newChat}>
+                  <button className="aiyo-item" disabled={busy || opening} onClick={newChat}>
                     <Plus />
                     <span className="row">
                       <span>New chat</span>
                       <span className="hint">Start a fresh thread</span>
                     </span>
                   </button>
-                  {historyState === "loading" && (
+                  {(opening || historyState === "loading") && (
                     <div className="aiyo-item"><Loader /><span className="row"><span>Loading…</span></span></div>
                   )}
                   {!threads.length && historyState !== "loading" && (
@@ -791,7 +795,7 @@ export default function Assistant({
                     <button
                       className={"aiyo-item" + (t.id === threadId ? " sel" : "")}
                       key={t.id}
-                      disabled={busy || historyState === "loading"}
+                      disabled={busy || opening}
                       onClick={() => loadThread(t)}
                     >
                       <MessageSquare />

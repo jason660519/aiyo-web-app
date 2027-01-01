@@ -345,7 +345,7 @@ def main(live):
         code, _ = http("POST", base, body={"message": "hi"}, timeout=10)
         log("POST without token is 401", code == 401, f"got {code}")
         verify_delete(api, status, base.rsplit("/", 1)[0] + "/delete-input")
-        verify_history(api, status)
+        verify_history(api, status, base)
         if live:
             live_chat(api, status.get("SERVICE_ROLE_KEY", ""), base, container, ollama_model)
     finally:
@@ -531,7 +531,7 @@ def verify_delete(api, status, endpoint):
         log("synthetic file fixtures cleaned up", clean)
 
 
-def verify_history(api, status):
+def verify_history(api, status, chat):
     """Thread history: activity ordering, reload, per-user isolation."""
     if api.rstrip("/") not in ("http://127.0.0.1:54321", "http://localhost:54321"):
         log("local-only history tests", False)
@@ -593,6 +593,11 @@ def verify_history(api, status):
         code2, raw2 = http("GET", rest + f"messages?thread_id=eq.{first}&select=id", headers=other)
         log("history is per-user", (code, raw, code2, raw2) == (200, b"[]", 200, b"[]"),
             f"HTTP {code}/{code2}")
+        # "ollama" needs no key and the owner check answers before any model is called.
+        code, _ = http("POST", chat, {"message": "hi", "model": "ollama", "thread_id": first}, other)
+        log("chat refuses another user's thread", code == 404, f"HTTP {code}")
+        code, raw = http("GET", rest + f"messages?thread_id=eq.{first}&select=id", headers=owner)
+        log("refused chat writes nothing", code == 200 and len(json.loads(raw)) == 2, f"HTTP {code}")
     except CheckFailed:
         pass
     finally:
